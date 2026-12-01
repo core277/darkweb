@@ -1126,7 +1126,9 @@ svg { width: 20px; height: 20px; display: block; }
 .bjt-seat.bjt-seat-mine { background: var(--sidebar-active); }
 .bjt-seat-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-strong); }
 .bjt-seat-bet { color: var(--muted); font-weight: 600; margin-left: auto; }
+.bjt-seat-total { font-size: 12px; font-weight: 700; color: var(--text-strong); }
 .bjt-seat-status { font-size: 12px; font-weight: 700; color: var(--muted); min-height: 16px; }
+.bjt-seat-timer { color: var(--yellow); font-weight: 700; }
 .bj-cards-sm { min-height: 0; }
 .bj-cards-sm .bj-card { width: 34px; height: 48px; font-size: 12px; border-radius: 5px; }
 .bjt-join-row { display: flex; justify-content: center; }

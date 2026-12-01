@@ -3339,8 +3339,13 @@ const TEMPLATE = `
   // as every other game), so even if someone tampered with the shared table doc, the worst case
   // is a confusing shared game state - never someone else's balance. See firestore.rules.
   const BJT_MAX_SEATS = 4;
+  // Nobody can just sit on their turn forever and stall the whole table: once this much time
+  // passes with no action, any connected client auto-Stands for them (the safe default - never
+  // auto-Hit, which could bust someone on their behalf) and moves play along.
+  const BJT_TURN_TIMEOUT_MS = 30000;
   let unsubBjTable = null;
   let bjTableData = null;
+  let bjTurnTickTimer = null;
 
   function bjTableDocRef() {
     return doc(db, "servers", currentServer.id, "channels", currentTextChannel.id, "bjTable", "current");
@@ -3350,6 +3355,8 @@ const TEMPLATE = `
     if (unsubBjTable) unsubBjTable();
     unsubBjTable = null;
     bjTableData = null;
+    if (bjTurnTickTimer) clearInterval(bjTurnTickTimer);
+    bjTurnTickTimer = null;
   }
 
   function subscribeBjTable() {
@@ -3368,6 +3375,54 @@ const TEMPLATE = `
       },
       (err) => console.error("Dark Web: bjTable listener", err)
     );
+    bjTurnTickTimer = setInterval(() => {
+      renderBjTurnTimer();
+      mpCheckTurnTimeout();
+    }, 1000);
+  }
+
+  function renderBjTurnTimer() {
+    const d = bjTableData;
+    if (!d || d.phase !== "playing" || !d.currentTurnUid || !d.turnStartedAt || !d.turnStartedAt.toMillis) return;
+    const el = $("#bjt-timer-" + d.currentTurnUid);
+    if (!el) return;
+    const elapsed = Date.now() - d.turnStartedAt.toMillis();
+    const remain = Math.max(0, Math.ceil((BJT_TURN_TIMEOUT_MS - elapsed) / 1000));
+    el.textContent = " — " + remain + "s";
+  }
+
+  // Idempotent and safe for every connected client to attempt at once, same pattern as
+  // mpAdvanceDealer(): re-reads the live turn/timestamp inside the transaction before acting, so
+  // whichever client's attempt actually commits first is simply the one that moves play along.
+  async function mpCheckTurnTimeout() {
+    const d = bjTableData;
+    if (!d || d.phase !== "playing" || !d.currentTurnUid) return;
+    if (!d.turnStartedAt || !d.turnStartedAt.toMillis) return;
+    if (Date.now() - d.turnStartedAt.toMillis() < BJT_TURN_TIMEOUT_MS) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const dd = snap.data();
+        if (dd.phase !== "playing" || !dd.currentTurnUid) return;
+        if (!dd.turnStartedAt || !dd.turnStartedAt.toMillis) return;
+        if (Date.now() - dd.turnStartedAt.toMillis() < BJT_TURN_TIMEOUT_MS) return; // someone already acted
+        const uid = dd.currentTurnUid;
+        const seats = { ...dd.seats, [uid]: { ...dd.seats[uid], status: "stood" } };
+        const nextUid = bjtNextTurn(dd.seatOrder, seats, uid);
+        tx.set(ref, {
+          ...dd,
+          seats,
+          currentTurnUid: nextUid,
+          phase: nextUid ? "playing" : "dealer",
+          turnStartedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      console.error("Dark Web: bjTable turn-timeout check failed", e);
+    }
   }
 
   function bjtNextTurn(seatOrder, seats, afterUid) {
@@ -3479,6 +3534,7 @@ const TEMPLATE = `
           dealerHand,
           dealerHoleHidden: true,
           currentTurnUid: firstToAct,
+          turnStartedAt: serverTimestamp(),
           deck,
           updatedAt: serverTimestamp(),
         });
@@ -3505,11 +3561,13 @@ const TEMPLATE = `
         seats[me.uid] = mySeat;
         let currentTurnUid = d.currentTurnUid;
         let phase = d.phase;
+        let turnStartedAt = d.turnStartedAt;
         if (mySeat.status === "busted") {
           currentTurnUid = bjtNextTurn(d.seatOrder, seats, me.uid);
           phase = currentTurnUid ? "playing" : "dealer";
+          turnStartedAt = serverTimestamp();
         }
-        tx.set(ref, { ...d, seats, deck, currentTurnUid, phase, updatedAt: serverTimestamp() });
+        tx.set(ref, { ...d, seats, deck, currentTurnUid, phase, turnStartedAt, updatedAt: serverTimestamp() });
       });
     } catch (e) {
       setMsg("#casino-msg", "Couldn't hit: " + e.message, "error");
@@ -3528,7 +3586,14 @@ const TEMPLATE = `
         const seats = { ...d.seats };
         seats[me.uid] = { ...seats[me.uid], status: "stood" };
         const nextUid = bjtNextTurn(d.seatOrder, seats, me.uid);
-        tx.set(ref, { ...d, seats, currentTurnUid: nextUid, phase: nextUid ? "playing" : "dealer", updatedAt: serverTimestamp() });
+        tx.set(ref, {
+          ...d,
+          seats,
+          currentTurnUid: nextUid,
+          phase: nextUid ? "playing" : "dealer",
+          turnStartedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       });
     } catch (e) {
       setMsg("#casino-msg", "Couldn't stand: " + e.message, "error");
@@ -3555,7 +3620,15 @@ const TEMPLATE = `
         mySeat.status = handValue(mySeat.hand) > 21 ? "busted" : "stood"; // doubling always ends your turn
         seats[me.uid] = mySeat;
         const nextUid = bjtNextTurn(d.seatOrder, seats, me.uid);
-        tx.set(ref, { ...d, seats, deck, currentTurnUid: nextUid, phase: nextUid ? "playing" : "dealer", updatedAt: serverTimestamp() });
+        tx.set(ref, {
+          ...d,
+          seats,
+          deck,
+          currentTurnUid: nextUid,
+          phase: nextUid ? "playing" : "dealer",
+          turnStartedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       });
     } catch (e) {
       setMsg("#casino-msg", e.message, "error");
@@ -3748,9 +3821,19 @@ const TEMPLATE = `
       cardsEl.className = "bj-cards bj-cards-sm";
       (seat.hand || []).forEach((c) => cardsEl.appendChild(bjCardEl(c, false)));
       seatEl.appendChild(cardsEl);
+      const totalEl = document.createElement("div");
+      totalEl.className = "bjt-seat-total";
+      totalEl.textContent = seat.hand && seat.hand.length ? "Total: " + handValue(seat.hand) : "";
+      seatEl.appendChild(totalEl);
       const statusEl = document.createElement("div");
       statusEl.className = "bjt-seat-status";
       statusEl.textContent = bjtSeatStatusText(seat);
+      if (d.currentTurnUid === uid && d.phase === "playing") {
+        const timer = document.createElement("span");
+        timer.className = "bjt-seat-timer";
+        timer.id = "bjt-timer-" + uid;
+        statusEl.appendChild(timer);
+      }
       seatEl.appendChild(statusEl);
       seatsBox.appendChild(seatEl);
     });

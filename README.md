@@ -148,7 +148,10 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
     reactively by every connected client's listener rather than one "leader" client, using the
     same idempotent-transaction pattern as the voice presence heartbeat: safe for several people
     to be watching (and nudging) the same table at once, with a small random stagger so they
-    don't all race to draw the same card in the same instant.
+    don't all race to draw the same card in the same instant. Each seat shows its **hand total**
+    live, and a 30-second **turn timer** (visible as a countdown next to whoever's up) auto-Stands
+    anyone who doesn't act in time — driven by the same idempotent-any-client pattern, so the
+    table can never get stuck on someone who walked away.
 
   Quick-bet buttons (**1/3**, **1/2**, **All In**) set the bet field to that fraction of your
   current balance on every game. A **Volt Lords** leaderboard tab ranks the top holders
