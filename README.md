@@ -127,12 +127,14 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
 - **Casino channels** (channel type **Casino**) let everyone play with **Volts ⚡**, an in-app
   currency: every user can claim **500 Volts once a week** (Server Settings isn't needed for this —
   it's per-user, not per-server), then bet them on **🎰 Slots** (3 spinning reels, up to 20× on a
-  jackpot) or **🎡 Spin the Wheel** (a weighted wheel from 0× busts to a 5× jackpot). A **Volt
-  Lords** leaderboard tab ranks the top holders server-wide, crowning #1. Balances live on
-  `users/{uid}.volts` / `.lastClaimAt`, and every bet is settled with a Firestore transaction so two
-  rapid spins (or two tabs) can never push a balance negative. No rules changes are needed for this
-  feature — it rides on the existing "you can always edit your own user doc" rule. The bet amount is
-  always clamped to your real balance, no matter what gets typed into the box. **Site admins** can
+  jackpot) or **🎡 Spin the Wheel** (a weighted wheel from 0× busts to a 5× jackpot). Quick-bet
+  buttons (**1/3**, **1/2**, **All In**) set the bet field to that fraction of your current
+  balance on both games. A **Volt Lords** leaderboard tab ranks the top holders server-wide,
+  crowning #1. Balances live on `users/{uid}.volts` / `.lastClaimAt`, and every bet is settled
+  with a Firestore transaction so two rapid spins (or two tabs) can never push a balance negative.
+  No rules changes are needed for this feature — it rides on the existing "you can always edit
+  your own user doc" rule. The bet amount is always clamped to your real balance, no matter what
+  gets typed into the box. **Site admins** can
   give (or take away) Volts from anyone in **Site Admin → All Users → ⚡ Volts**. A **🛍️ Shop** tab
   spends Volts on cosmetics, shown on your display name/avatar everywhere they appear (chat,
   member lists, profile card, the leaderboard, voice):

@@ -2697,6 +2697,11 @@ const TEMPLATE = `
             '<span class="slot-reel" id="slot-r2">\u{1F352}</span>' +
           "</div></div>" +
           '<div class="casino-bet-row"><label>Bet <input id="slot-bet" type="number" min="10" step="10" value="50" /></label>' +
+          '<div class="bet-quick-row">' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="slot-bet" data-frac="0.3333">1/3</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="slot-bet" data-frac="0.5">1/2</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="slot-bet" data-frac="1">All In</button>' +
+          "</div>" +
           '<button id="slot-spin-btn" class="btn btn-primary">Spin</button></div>' +
           '<div class="casino-paytable">3×7️⃣ pays 20× &middot; 3×\u{1F48E} pays 10× &middot; 3×⭐ pays 6× &middot; 3×\u{1F514} pays 4× &middot; 3 of any pays 3× &middot; 2 of any pays 1.2×</div>' +
         "</div>" +
@@ -2704,6 +2709,11 @@ const TEMPLATE = `
           '<div class="wheel-wrap"><div class="wheel-pointer">▼</div><div class="wheel" id="casino-wheel"></div></div>' +
           '<div class="wheel-legend" id="wheel-legend"></div>' +
           '<div class="casino-bet-row"><label>Bet <input id="wheel-bet" type="number" min="10" step="10" value="50" /></label>' +
+          '<div class="bet-quick-row">' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="wheel-bet" data-frac="0.3333">1/3</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="wheel-bet" data-frac="0.5">1/2</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="wheel-bet" data-frac="1">All In</button>' +
+          "</div>" +
           '<button id="wheel-spin-btn" class="btn btn-primary">Spin the wheel</button></div>' +
         "</div>" +
         '<div id="ctab-shop" class="casino-tab" hidden>' +
@@ -2723,6 +2733,14 @@ const TEMPLATE = `
     $("#casino-claim-btn").addEventListener("click", claimWeeklyVolts);
     $("#slot-spin-btn").addEventListener("click", spinSlots);
     $("#wheel-spin-btn").addEventListener("click", spinWheel);
+    $$(".bet-quick-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!me) return;
+        const frac = Number(btn.dataset.frac);
+        const input = $("#" + btn.dataset.target);
+        input.value = Math.max(10, Math.floor((me.volts || 0) * frac));
+      });
+    });
   }
 
   async function spinSlots() {
@@ -2792,7 +2810,14 @@ const TEMPLATE = `
     const midAngle = ((acc + seg.weight / 2) / total) * 360;
     const landingOffset = (360 - midAngle + 360) % 360;
     const spins = 6;
-    wheelRotation = wheelRotation - (wheelRotation % 360) + spins * 360 + ((landingOffset - (wheelRotation % 360) + 360) % 360);
+    // wheelRotation's own value mod 360 is what has to equal landingOffset for the pointer to
+    // actually sit on the segment that was picked - rounding down to the last full turn and
+    // adding whole spins plus landingOffset guarantees that exactly, every time. (The previous
+    // version also subtracted the current mod-360 remainder a second time inside the final
+    // term, which only canceled out correctly on the very first spin - every spin after that
+    // landed on the wrong segment relative to whatever the wheel had stopped on before.)
+    const base = wheelRotation - (wheelRotation % 360);
+    wheelRotation = base + spins * 360 + landingOffset;
     const wheel = $("#casino-wheel");
     wheel.style.transition = "transform 3.2s cubic-bezier(.17,.67,.16,1)";
     wheel.style.transform = "rotate(" + wheelRotation + "deg)";
