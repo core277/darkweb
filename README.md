@@ -126,15 +126,27 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
 - **Forum channels** hold posts: each post is a thread with a title and its own replies.
 - **Casino channels** (channel type **Casino**) let everyone play with **Volts ⚡**, an in-app
   currency: every user can claim **500 Volts once a week** (Server Settings isn't needed for this —
-  it's per-user, not per-server), then bet them on **🎰 Slots** (3 spinning reels, up to 20× on a
-  jackpot) or **🎡 Spin the Wheel** (a weighted wheel from 0× busts to a 5× jackpot). Quick-bet
-  buttons (**1/3**, **1/2**, **All In**) set the bet field to that fraction of your current
-  balance on both games. A **Volt Lords** leaderboard tab ranks the top holders server-wide,
-  crowning #1. Balances live on `users/{uid}.volts` / `.lastClaimAt`, and every bet is settled
-  with a Firestore transaction so two rapid spins (or two tabs) can never push a balance negative.
-  No rules changes are needed for this feature — it rides on the existing "you can always edit
-  your own user doc" rule. The bet amount is always clamped to your real balance, no matter what
-  gets typed into the box. **Site admins** can
+  it's per-user, not per-server), then bet them on four games:
+  - **🎰 Slots** — 3 spinning reels, up to 20× on a jackpot.
+  - **🎡 Wheel** — a custom weighted wheel from 0× busts to a 5× jackpot.
+  - **🎯 Roulette** — a genuine 37-pocket European wheel (single zero), uniform odds per pocket.
+    Bet Red/Black/Even/Odd/1–18/19–36 at 2×, or a straight-up single number at 36×; 0 loses every
+    outside bet, the standard house rule.
+  - **🃏 Blackjack** — full rules against a dealer who stands on 17: Hit, Stand, or Double Down
+    (first two cards only). Blackjack pays 3:2, a push returns your bet, dealer plays out
+    automatically once you stand. Aces count as 1 or 11, whichever keeps the hand ≤21.
+
+  Quick-bet buttons (**1/3**, **1/2**, **All In**) set the bet field to that fraction of your
+  current balance on every game. A **Volt Lords** leaderboard tab ranks the top holders
+  server-wide, crowning #1. Every bet (including a finished blackjack hand) is settled with one
+  Firestore transaction so two rapid actions, or two tabs, can never push a balance negative. No
+  rules changes are needed for this feature — it rides on the existing "you can always edit your
+  own user doc" rule. The bet amount is always clamped to your real balance, no matter what gets
+  typed into the box. Roulette and the Wheel share the same rotation math (`base = rotation -
+  (rotation % 360); rotation = base + spins*360 + landingOffset`) so the pointer always lands
+  exactly on the number/segment that was actually picked, for any number of spins in a row — this
+  is the formula that replaced an earlier version with a double-subtraction bug. **Site admins**
+  can
   give (or take away) Volts from anyone in **Site Admin → All Users → ⚡ Volts**. A **🛍️ Shop** tab
   spends Volts on cosmetics, shown on your display name/avatar everywhere they appear (chat,
   member lists, profile card, the leaderboard, voice):

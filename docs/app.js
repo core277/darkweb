@@ -2804,6 +2804,8 @@ const TEMPLATE = `
         '<div class="casino-tabs modal-tabs">' +
           '<button class="tab-btn active" data-ctab="slots">\u{1F3B0} Slots</button>' +
           '<button class="tab-btn" data-ctab="wheel">\u{1F3A1} Wheel</button>' +
+          '<button class="tab-btn" data-ctab="roulette">\u{1F3AF} Roulette</button>' +
+          '<button class="tab-btn" data-ctab="blackjack">\u{1F0CF} Blackjack</button>' +
           '<button class="tab-btn" data-ctab="shop">\u{1F6CD}️ Shop</button>' +
           '<button class="tab-btn" data-ctab="board">\u{1F3C6} Volt Lords</button>' +
         "</div>" +
@@ -2833,16 +2835,71 @@ const TEMPLATE = `
           "</div>" +
           '<button id="wheel-spin-btn" class="btn btn-primary">Spin the wheel</button></div>' +
         "</div>" +
+        '<div id="ctab-roulette" class="casino-tab" hidden>' +
+          '<div class="wheel-wrap"><div class="wheel-pointer">▼</div><div class="wheel" id="roulette-wheel"></div></div>' +
+          '<div id="roulette-result" class="roulette-result"></div>' +
+          '<div class="roulette-bets" id="roulette-bets">' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn active" data-bet="red">Red (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="black">Black (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="even">Even (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="odd">Odd (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="low">1–18 (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="high">19–36 (2×)</button>' +
+            '<button type="button" class="btn btn-sm roulette-bet-btn" data-bet="straight">Single # (36×)</button>' +
+          "</div>" +
+          '<div id="roulette-number-row" class="roulette-number-row" hidden>' +
+            '<label>Number <input id="roulette-number" type="number" min="0" max="36" value="17" /></label>' +
+          "</div>" +
+          '<div class="casino-bet-row"><label>Bet <input id="roulette-bet" type="number" min="10" step="10" value="50" /></label>' +
+          '<div class="bet-quick-row">' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="roulette-bet" data-frac="0.3333">1/3</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="roulette-bet" data-frac="0.5">1/2</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="roulette-bet" data-frac="1">All In</button>' +
+          "</div>" +
+          '<button id="roulette-spin-btn" class="btn btn-primary">Spin</button></div>' +
+        "</div>" +
+        '<div id="ctab-blackjack" class="casino-tab" hidden>' +
+          '<div class="bj-table">' +
+            '<div class="bj-hand-row"><div class="bj-hand-label">Dealer <span id="bj-dealer-total"></span></div><div id="bj-dealer-cards" class="bj-cards"></div></div>' +
+            '<div class="bj-hand-row"><div class="bj-hand-label">You <span id="bj-player-total"></span></div><div id="bj-player-cards" class="bj-cards"></div></div>' +
+          "</div>" +
+          '<div class="casino-bet-row" id="bj-bet-row"><label>Bet <input id="bj-bet" type="number" min="10" step="10" value="50" /></label>' +
+          '<div class="bet-quick-row">' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bj-bet" data-frac="0.3333">1/3</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bj-bet" data-frac="0.5">1/2</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bj-bet" data-frac="1">All In</button>' +
+          "</div>" +
+          '<button id="bj-deal-btn" class="btn btn-primary">Deal</button></div>' +
+          '<div class="bj-actions" id="bj-actions" hidden>' +
+            '<button id="bj-hit-btn" class="btn btn-secondary">Hit</button>' +
+            '<button id="bj-stand-btn" class="btn btn-secondary">Stand</button>' +
+            '<button id="bj-double-btn" class="btn btn-secondary">Double Down</button>' +
+          "</div>" +
+          '<div class="casino-paytable">Blackjack pays 3:2 · Dealer stands on 17 · Push returns your bet</div>' +
+        "</div>" +
         '<div id="ctab-shop" class="casino-tab shop-tab-layout" hidden>' + shopTabHtml() + "</div>" +
         '<div id="ctab-board" class="casino-tab" hidden><div id="casino-board-list"></div></div>' +
         '<div id="casino-msg" class="form-msg"></div>' +
       "</div>";
     updateCasinoBalance();
     renderWheelLegend();
+    renderRouletteWheel();
+    renderBlackjackTable();
     casinoTabs();
     $("#casino-claim-btn").addEventListener("click", claimWeeklyVolts);
     $("#slot-spin-btn").addEventListener("click", spinSlots);
     $("#wheel-spin-btn").addEventListener("click", spinWheel);
+    $("#roulette-spin-btn").addEventListener("click", spinRoulette);
+    $$(".roulette-bet-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $$(".roulette-bet-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        $("#roulette-number-row").hidden = btn.dataset.bet !== "straight";
+      });
+    });
+    $("#bj-deal-btn").addEventListener("click", startBlackjack);
+    $("#bj-hit-btn").addEventListener("click", bjHit);
+    $("#bj-stand-btn").addEventListener("click", bjStand);
+    $("#bj-double-btn").addEventListener("click", bjDouble);
     $$(".bet-quick-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!me) return;
@@ -2952,6 +3009,276 @@ const TEMPLATE = `
       setMsg("#casino-msg", e.message, "error");
     } finally {
       btn.disabled = false;
+    }
+  }
+
+  // ---- Roulette: a genuine 37-pocket European wheel (single zero), uniform odds per pocket -
+  // unlike the custom Wheel game above, every number is equally likely to land. ----
+  const ROULETTE_WHEEL_ORDER = [
+    0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
+  ];
+  const ROULETTE_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+  const ROULETTE_PAYOUTS = { red: 2, black: 2, even: 2, odd: 2, low: 2, high: 2, straight: 36 };
+  let rouletteRotation = 0;
+  function rouletteColor(n) {
+    return n === 0 ? "green" : ROULETTE_RED.has(n) ? "red" : "black";
+  }
+  function renderRouletteWheel() {
+    const wheel = $("#roulette-wheel");
+    if (!wheel) return;
+    const n = ROULETTE_WHEEL_ORDER.length;
+    const stops = ROULETTE_WHEEL_ORDER.map((num, i) => {
+      const c = rouletteColor(num);
+      const hex = c === "green" ? "#3ba55d" : c === "red" ? "#ed4245" : "#1c1d21";
+      return hex + " " + (i / n) * 360 + "deg " + ((i + 1) / n) * 360 + "deg";
+    });
+    wheel.style.background = "conic-gradient(" + stops.join(", ") + ")";
+  }
+  // 0 loses every outside bet (red/black/even/odd/low/high) - standard house rule.
+  function rouletteBetWins(betType, number, chosenNumber) {
+    if (betType === "straight") return number === chosenNumber;
+    if (number === 0) return false;
+    if (betType === "red") return rouletteColor(number) === "red";
+    if (betType === "black") return rouletteColor(number) === "black";
+    if (betType === "even") return number % 2 === 0;
+    if (betType === "odd") return number % 2 === 1;
+    if (betType === "low") return number >= 1 && number <= 18;
+    if (betType === "high") return number >= 19 && number <= 36;
+    return false;
+  }
+
+  async function spinRoulette() {
+    if (!me || currentTextChannel.type !== "casino") return;
+    const betInput = $("#roulette-bet");
+    const btn = $("#roulette-spin-btn");
+    if ((me.volts || 0) < 10) {
+      setMsg("#casino-msg", "You don't have enough Volts for that bet.", "error");
+      return;
+    }
+    const activeBtn = $(".roulette-bet-btn.active");
+    const betType = activeBtn ? activeBtn.dataset.bet : "red";
+    let chosenNumber = null;
+    if (betType === "straight") {
+      chosenNumber = Math.max(0, Math.min(36, Math.floor(Number($("#roulette-number").value) || 0)));
+      $("#roulette-number").value = chosenNumber;
+    }
+    const bet = Math.min(me.volts, Math.max(10, Math.floor(Number(betInput.value) || 0)));
+    betInput.value = bet;
+    btn.disabled = true;
+    setMsg("#casino-msg", "");
+    $("#roulette-result").textContent = "";
+
+    const n = ROULETTE_WHEEL_ORDER.length;
+    const idx = Math.floor(Math.random() * n);
+    const landedNumber = ROULETTE_WHEEL_ORDER[idx];
+    const midAngle = ((idx + 0.5) / n) * 360;
+    const landingOffset = (360 - midAngle + 360) % 360;
+    const spins = 6;
+    // Same corrected rotation math as the Wheel game: round down to the last full turn, add
+    // whole spins plus the landing offset, so the mod-360 result always equals landingOffset.
+    const base = rouletteRotation - (rouletteRotation % 360);
+    rouletteRotation = base + spins * 360 + landingOffset;
+    const wheel = $("#roulette-wheel");
+    wheel.style.transition = "transform 3.6s cubic-bezier(.17,.67,.16,1)";
+    wheel.style.transform = "rotate(" + rouletteRotation + "deg)";
+    await wait(3700);
+
+    const won = rouletteBetWins(betType, landedNumber, chosenNumber);
+    const mult = won ? ROULETTE_PAYOUTS[betType] : 0;
+    const color = rouletteColor(landedNumber);
+    $("#roulette-result").innerHTML = '<span class="roulette-result-number roulette-' + color + '">' + landedNumber + "</span>";
+    try {
+      const { next, winnings } = await applyCasinoResult(bet, mult);
+      me.volts = next;
+      updateCasinoBalance();
+      setMsg(
+        "#casino-msg",
+        won
+          ? "Landed on " + landedNumber + " (" + color + ")! You won " + winnings + " ⚡ Volts."
+          : "Landed on " + landedNumber + " (" + color + ") — you lost " + bet + " ⚡ Volts.",
+        won ? "ok" : "error"
+      );
+    } catch (e) {
+      setMsg("#casino-msg", e.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- Blackjack: standard rules, dealer stands on all 17s (hard or soft), blackjack 3:2. ----
+  const CARD_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+  const CARD_SUITS = ["♠", "♥", "♦", "♣"];
+  let bjDeck = [];
+  let bjPlayerHand = [];
+  let bjDealerHand = [];
+  let bjBet = 0;
+  let bjInProgress = false;
+  let bjRevealDealer = false;
+
+  function freshShoe() {
+    const deck = [];
+    CARD_SUITS.forEach((suit) => CARD_RANKS.forEach((rank) => deck.push({ rank, suit })));
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    return deck;
+  }
+  function cardValue(card) {
+    if (card.rank === "A") return 11;
+    if (card.rank === "J" || card.rank === "Q" || card.rank === "K") return 10;
+    return Number(card.rank);
+  }
+  function handValue(hand) {
+    let total = hand.reduce((s, c) => s + cardValue(c), 0);
+    let aces = hand.filter((c) => c.rank === "A").length;
+    while (total > 21 && aces > 0) {
+      total -= 10;
+      aces--;
+    }
+    return total;
+  }
+  function isBlackjack(hand) {
+    return hand.length === 2 && handValue(hand) === 21;
+  }
+  function bjCardEl(card, hidden) {
+    const el = document.createElement("div");
+    const isRedSuit = card.suit === "♥" || card.suit === "♦";
+    el.className = "bj-card" + (hidden ? " bj-card-back" : isRedSuit ? " bj-card-red" : "");
+    if (!hidden) el.textContent = card.rank + card.suit;
+    return el;
+  }
+
+  function renderBlackjackTable() {
+    const dealerBox = $("#bj-dealer-cards");
+    const playerBox = $("#bj-player-cards");
+    if (!dealerBox || !playerBox) return;
+    dealerBox.innerHTML = "";
+    playerBox.innerHTML = "";
+    bjDealerHand.forEach((c, i) => dealerBox.appendChild(bjCardEl(c, i === 1 && !bjRevealDealer)));
+    bjPlayerHand.forEach((c) => playerBox.appendChild(bjCardEl(c, false)));
+    $("#bj-dealer-total").textContent = !bjDealerHand.length
+      ? ""
+      : bjRevealDealer
+        ? "(" + handValue(bjDealerHand) + ")"
+        : "(" + cardValue(bjDealerHand[0]) + "+?)";
+    $("#bj-player-total").textContent = bjPlayerHand.length ? "(" + handValue(bjPlayerHand) + ")" : "";
+    $("#bj-bet-row").hidden = bjInProgress;
+    $("#bj-actions").hidden = !bjInProgress;
+    $("#bj-double-btn").disabled = !(bjInProgress && bjPlayerHand.length === 2 && me && me.volts >= bjBet * 2);
+  }
+
+  async function startBlackjack() {
+    if (!me || currentTextChannel.type !== "casino" || bjInProgress) return;
+    const betInput = $("#bj-bet");
+    if ((me.volts || 0) < 10) {
+      setMsg("#casino-msg", "You don't have enough Volts for that bet.", "error");
+      return;
+    }
+    const bet = Math.min(me.volts, Math.max(10, Math.floor(Number(betInput.value) || 0)));
+    betInput.value = bet;
+    bjBet = bet;
+    bjDeck = freshShoe();
+    bjPlayerHand = [bjDeck.pop(), bjDeck.pop()];
+    bjDealerHand = [bjDeck.pop(), bjDeck.pop()];
+    bjRevealDealer = false;
+    bjInProgress = true;
+    setMsg("#casino-msg", "");
+    renderBlackjackTable();
+    if (isBlackjack(bjPlayerHand) || isBlackjack(bjDealerHand)) {
+      await wait(500);
+      await resolveBlackjack();
+    }
+  }
+
+  function bjHit() {
+    if (!bjInProgress) return;
+    bjPlayerHand.push(bjDeck.pop());
+    renderBlackjackTable();
+    if (handValue(bjPlayerHand) > 21) resolveBlackjack();
+  }
+
+  async function bjStand() {
+    if (!bjInProgress) return;
+    await resolveBlackjack();
+  }
+
+  async function bjDouble() {
+    if (!bjInProgress || bjPlayerHand.length !== 2) return;
+    if (!me || me.volts < bjBet * 2) {
+      setMsg("#casino-msg", "Not enough Volts to double down.", "error");
+      return;
+    }
+    bjBet *= 2;
+    bjPlayerHand.push(bjDeck.pop());
+    renderBlackjackTable();
+    await resolveBlackjack();
+  }
+
+  async function resolveBlackjack() {
+    if (!bjInProgress) return; // already settling (e.g. a bust-triggered call racing a click)
+    bjInProgress = false; // lock out Hit/Stand/Double immediately
+    const dealBtn = $("#bj-deal-btn");
+    dealBtn.disabled = true;
+    bjRevealDealer = true;
+    renderBlackjackTable();
+    const playerTotal = handValue(bjPlayerHand);
+    const playerBJ = isBlackjack(bjPlayerHand);
+    if (playerTotal <= 21) {
+      while (!isBlackjack(bjDealerHand) && handValue(bjDealerHand) < 17) {
+        await wait(600);
+        bjDealerHand.push(bjDeck.pop());
+        renderBlackjackTable();
+      }
+    }
+    const dealerTotal = handValue(bjDealerHand);
+    const dealerBJ = isBlackjack(bjDealerHand);
+
+    let mult, resultMsg, kind;
+    if (playerTotal > 21) {
+      mult = 0;
+      resultMsg = "Bust! You lost " + bjBet + " ⚡ Volts.";
+      kind = "error";
+    } else if (playerBJ && dealerBJ) {
+      mult = 1;
+      resultMsg = "Both blackjack — push. Your bet is returned.";
+      kind = "ok";
+    } else if (playerBJ) {
+      mult = 2.5;
+      resultMsg = "Blackjack! You won " + Math.round(bjBet * 1.5) + " ⚡ Volts.";
+      kind = "ok";
+    } else if (dealerBJ) {
+      mult = 0;
+      resultMsg = "Dealer has blackjack. You lost " + bjBet + " ⚡ Volts.";
+      kind = "error";
+    } else if (dealerTotal > 21) {
+      mult = 2;
+      resultMsg = "Dealer busts! You won " + bjBet + " ⚡ Volts.";
+      kind = "ok";
+    } else if (playerTotal > dealerTotal) {
+      mult = 2;
+      resultMsg = "You win! " + playerTotal + " beats " + dealerTotal + ".";
+      kind = "ok";
+    } else if (playerTotal < dealerTotal) {
+      mult = 0;
+      resultMsg = "Dealer wins, " + dealerTotal + " to " + playerTotal + ".";
+      kind = "error";
+    } else {
+      mult = 1;
+      resultMsg = "Push — " + playerTotal + " to " + playerTotal + ". Your bet is returned.";
+      kind = "ok";
+    }
+
+    try {
+      const { next } = await applyCasinoResult(bjBet, mult);
+      me.volts = next;
+      updateCasinoBalance();
+      setMsg("#casino-msg", resultMsg, kind);
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't settle hand: " + e.message, "error");
+    } finally {
+      dealBtn.disabled = false;
+      renderBlackjackTable();
     }
   }
 

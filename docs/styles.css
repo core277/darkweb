@@ -1078,6 +1078,38 @@ svg { width: 20px; height: 20px; display: block; }
 .wheel-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; max-width: 420px; }
 .wheel-legend-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .wheel-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+/* ---- Roulette (reuses .wheel-wrap / .wheel / .wheel-pointer from the Wheel game above) ---- */
+.roulette-result { min-height: 30px; display: flex; align-items: center; justify-content: center; }
+.roulette-result-number {
+  width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 15px; color: #fff; border: 2px solid rgba(255,255,255,0.25);
+}
+.roulette-result-number.roulette-red { background: #ed4245; }
+.roulette-result-number.roulette-black { background: #1c1d21; }
+.roulette-result-number.roulette-green { background: #3ba55d; }
+.roulette-bets { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 440px; }
+.roulette-bet-btn { background: var(--sidebar); color: var(--text); border: 1px solid transparent; }
+.roulette-bet-btn:hover { background: var(--sidebar-hover); }
+.roulette-bet-btn.active { background: var(--blurple); color: #fff; border-color: var(--blurple); }
+.roulette-number-row { display: flex; justify-content: center; }
+.roulette-number-row label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.roulette-number-row input { width: 70px; }
+
+/* ---- Blackjack ---- */
+.bj-table { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 18px; }
+.bj-hand-row { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.bj-hand-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.bj-hand-label span { color: var(--text-strong); text-transform: none; letter-spacing: 0; font-weight: 600; margin-left: 4px; }
+.bj-cards { display: flex; gap: 8px; min-height: 76px; flex-wrap: wrap; justify-content: center; }
+.bj-card {
+  width: 52px; height: 72px; border-radius: 8px; background: #fff; color: #1c1d21;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.4); border: 1px solid rgba(0,0,0,0.1);
+}
+.bj-card-red { color: #ed4245; }
+.bj-card-back { background: repeating-linear-gradient(45deg, var(--blurple), var(--blurple) 6px, var(--blurple-hover) 6px, var(--blurple-hover) 12px); }
+.bj-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .board-row {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px;
   border-bottom: 1px solid var(--divider);
