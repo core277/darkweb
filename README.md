@@ -138,29 +138,39 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
   give (or take away) Volts from anyone in **Site Admin → All Users → ⚡ Volts**. A **🛍️ Shop** tab
   spends Volts on cosmetics, shown on your display name/avatar everywhere they appear (chat,
   member lists, profile card, the leaderboard, voice):
-  - **12 name colors** (300–700⚡) plus two animated ones, **Rainbow** (5,000⚡) and **Nebula**
-    (15,000⚡) — overrides a role color.
-  - **17 flair badges** (500–40,000⚡) plus two glowing, color-cycling top-tier badges, **Mythic**
+  - **19 name colors** (300–700⚡) plus three animated ones, **Rainbow** (5,000⚡), **Nebula**
+    (15,000⚡, blue/purple/pink) and **Supernova** (30,000⚡, fire) — overrides a role color.
+  - **23 flair badges** (100–40,000⚡) plus two glowing, color-cycling top-tier badges, **Mythic**
     (25,000⚡) and **Immortal** (75,000⚡, the single most expensive item in the shop) — a small
     pill next to your name.
-  - **9 profile banners** (800–4,000⚡) plus an animated shimmering **Aurora** (6,000⚡) — gradient
-    backgrounds for your profile card.
-  - **7 avatar frames** (1,000–5,000⚡) plus a spinning rainbow-ring **Cosmic** frame (10,000⚡) —
-    a glowing ring around your avatar, everywhere `makeAvatar()` is used.
-  - **6 message highlights** (500⚡) plus an animated color-cycling **Prism** (20,000⚡) — a tinted
-    background + accent bar on your own sent messages (an @mention's highlight always wins over
-    this cosmetic one if both would apply).
-  - **8 profile titles** (1,000–50,000⚡, e.g. "The Chosen One", "Local Menace") — a curated
-    italic vanity line under your name on the profile card. Curated, not free text, same
+  - **12 profile banners** (800–4,000⚡) plus two animated ones, shimmering **Aurora** (6,000⚡)
+    and **Neon Dream** (8,000⚡) — gradient backgrounds for your profile card. You can also upload
+    your **own banner image** in Settings → Profile (`bannerUrl`, same crop/compress pipeline as
+    the profile picture); a custom image always wins over a purchased gradient.
+  - **10 avatar frames** (1,000–5,000⚡) plus two animated spinning-ring frames, rainbow **Cosmic**
+    (10,000⚡) and fire **Phoenix** (15,000⚡) — a glowing ring around your avatar, everywhere
+    `makeAvatar()` is used.
+  - **9 message highlights** (500⚡) plus two animated ones, **Prism** (20,000⚡, rainbow) and
+    **Wildfire** (25,000⚡, fire) — a tinted background + accent bar on your own sent messages (an
+    @mention's highlight always wins over this cosmetic one if both would apply).
+  - **13 profile titles** (1,000–50,000⚡, e.g. "The Chosen One", "Local Menace", "Ratio'd") — a
+    curated italic vanity line under your name on the profile card. Curated, not free text, same
     reasoning as badges: nothing for anyone to type that needs moderating.
+
+  Every animated color/frame/highlight is one of three shared variants — **rainbow**, **nebula**,
+  or **solar** (fire) — so a new animated item in an existing variant needs no new CSS, just a
+  catalog entry with `animated: true, variant: "..."`.
 
   Every item shows a **rarity ribbon** (Common/Rare/Epic/Legendary/Mythic, color-coded by price
   tier via `rarityFor()`) with a matching glow on the card; equipped items get a checkmark and a
   blurple outline, owned-but-unequipped ones get an "OWNED" tag. A sticky jump-nav strip at the
   top of the Shop tab scrolls to any of the six sections. A **🎁 Mystery Crate** (2,500⚡,
   `MYSTERY_CRATE_PRICE`) grants one random item you don't already own from the *entire* catalog,
-  weighted so cheap/common pulls are far likelier than an expensive one — it doesn't auto-equip,
-  so a surprise pull never silently changes your look.
+  weighted so cheap/common pulls are far likelier than an expensive one. Opening one plays a
+  slot-reel-style reveal — cycling random item previews, slowing down, before landing on the real
+  prize — but only *after* the purchase transaction has already confirmed what you actually won,
+  so the animation can never show a different result than what you were charged for. It doesn't
+  auto-equip, so a surprise pull never silently changes your look.
 
   The whole catalog lives in `SHOP_CATALOG`/`SHOP_FIELDS`/`SHOP_SECTION_META` (one generic
   buy/equip/render path per category, template generated from the same keys) so adding a new
@@ -169,9 +179,9 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
   Owned items equip/unequip with a free click; buying auto-equips. Stored as
   `owned`/`equipped` pairs per category (`ownedColors`/`equippedColor`, `ownedBadges`/
   `equippedBadge`, `ownedBanners`/`equippedBanner`, `ownedFrames`/`equippedFrame`,
-  `ownedTitles`/`equippedTitle`,
-  `ownedHighlights`/`equippedHighlight`) on the user doc — again no rules change needed, same
-  self-update rule.
+  `ownedTitles`/`equippedTitle`, `ownedHighlights`/`equippedHighlight`), plus `bannerUrl` for a
+  custom uploaded banner image, on the user doc — again no rules change needed, same self-update
+  rule.
 - **Voice/call presence**: Firestore has no server-side "someone disconnected" signal, so a closed
   tab, dead network, or crash used to leave a permanent "ghost" entry in a voice channel or call —
   showing someone as present who's long gone. Each client now touches its own participant doc every

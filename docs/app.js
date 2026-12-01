@@ -257,6 +257,16 @@ const TEMPLATE = `
               <div class="hint">JPG or PNG. Cropped to a square.</div>
             </div>
           </div>
+          <label class="field-label">Profile banner image</label>
+          <div class="banner-upload-row">
+            <div id="banner-preview" class="banner-preview"></div>
+            <div class="pfp-actions">
+              <button id="banner-upload-btn" class="btn btn-primary">Upload banner</button>
+              <button id="banner-remove-btn" class="btn btn-secondary">Remove banner</button>
+              <input type="file" id="banner-input" accept="image/*" hidden />
+              <div class="hint">JPG or PNG, wide images work best. Replaces a Shop banner when set.</div>
+            </div>
+          </div>
           <label class="field-label">Fallback avatar</label>
           <div class="avatar-grid" id="avatar-grid"></div>
           <label class="field-label">Display name</label>
@@ -569,6 +579,7 @@ const TEMPLATE = `
   let messagesFirstRender = true;
   let selectedAvatarEmoji = DEFAULT_EMOJI;
   let pendingPfp = undefined;
+  let pendingBanner = undefined; // undefined = no change, null = remove, string = new data URL
   const voiceParticipants = new Map();
   const voiceListeners = new Map();
   const remoteAudioEls = new Map();
@@ -600,7 +611,7 @@ const TEMPLATE = `
     el.className = "avatar " + sizeClass;
     const frame = frameFor(profile);
     if (frame) {
-      if (frame.animated) el.classList.add("avatar-frame-cosmic");
+      if (frame.animated) el.classList.add("avatar-frame-" + (frame.variant || "rainbow"));
       else el.style.boxShadow = frame.ring;
     }
     if (profile && profile.avatarUrl) {
@@ -672,8 +683,13 @@ const TEMPLATE = `
     { id: "indigo", color: "#6c5ce7", name: "Indigo", price: 450 },
     { id: "platinum", color: "#e8eaed", name: "Platinum", price: 600 },
     { id: "lime", color: "#a8ff00", name: "Lime", price: 700 },
-    { id: "rainbow", color: null, name: "Rainbow ✨", price: 5000, rainbow: true },
-    { id: "nebula", color: null, name: "Nebula ✨", price: 15000, rainbow: true, nebula: true },
+    { id: "maroon", color: "#a01030", name: "Maroon", price: 300 },
+    { id: "teal", color: "#00c2cc", name: "Teal", price: 450 },
+    { id: "slate", color: "#6b7280", name: "Slate", price: 450 },
+    { id: "sapphire", color: "#0f52ba", name: "Sapphire", price: 600 },
+    { id: "rainbow", color: null, name: "Rainbow ✨", price: 5000, rainbow: true, variant: "rainbow" },
+    { id: "nebula", color: null, name: "Nebula ✨", price: 15000, rainbow: true, variant: "nebula" },
+    { id: "supernova", color: null, name: "Supernova ✨", price: 30000, rainbow: true, variant: "solar" },
   ];
   // "mythic" is special-cased (glowing pulse), see appendFlairBadge.
   const SHOP_BADGES = [
@@ -694,6 +710,12 @@ const TEMPLATE = `
     { id: "godlike", emoji: "\u{1F5FF}", label: "Godlike", price: 40000 },
     { id: "immortal", emoji: "♾️", label: "Immortal", price: 75000, mythic: true },
     { id: "wizard", emoji: "\u{1F9D9}", label: "Wizard", price: 8000 },
+    { id: "bankrupt", emoji: "\u{1FAE0}", label: "Bankrupt", price: 100 },
+    { id: "clown", emoji: "\u{1F921}", label: "Clown", price: 400 },
+    { id: "nerd", emoji: "\u{1F913}", label: "Nerd", price: 600 },
+    { id: "bot", emoji: "\u{1F916}", label: "Bot", price: 1200 },
+    { id: "og", emoji: "\u{1F3C5}", label: "OG", price: 2500 },
+    { id: "gigachad", emoji: "\u{1F4AA}", label: "Gigachad", price: 6000 },
   ];
   const SHOP_BANNERS = [
     { id: "sunset", gradient: "linear-gradient(135deg, #ff512f, #f09819)", name: "Sunset", price: 800 },
@@ -705,6 +727,9 @@ const TEMPLATE = `
     { id: "goldleaf", gradient: "linear-gradient(135deg, #bf953f, #fcf6ba, #b38728, #fbf5b7)", name: "Gold Leaf", price: 3000 },
     { id: "aurora", gradient: "linear-gradient(135deg, #00c3ff, #ffff1c, #ff00c8)", name: "Aurora ✨", price: 6000, animated: true },
     { id: "bloodmoon", gradient: "linear-gradient(135deg, #0d0000, #8b0000, #1a0000)", name: "Bloodmoon", price: 4000 },
+    { id: "cottoncandy", gradient: "linear-gradient(135deg, #ff9a9e, #a1c4fd)", name: "Cotton Candy", price: 1000 },
+    { id: "matrix", gradient: "linear-gradient(135deg, #000000, #0f3d1b, #00ff41)", name: "Matrix", price: 2500 },
+    { id: "neonpink", gradient: "linear-gradient(135deg, #ff00c8, #7a3cff, #ff00c8)", name: "Neon Dream ✨", price: 8000, animated: true },
   ];
   const SHOP_FRAMES = [
     { id: "neon", ring: "0 0 0 3px #39ff14, 0 0 10px 2px rgba(57,255,20,0.7)", name: "Neon", price: 1000 },
@@ -713,7 +738,10 @@ const TEMPLATE = `
     { id: "frost", ring: "0 0 0 3px #6dd5ed, 0 0 12px 2px rgba(109,213,237,0.6)", name: "Frost", price: 2500 },
     { id: "chrome", ring: "0 0 0 3px #c9ccd1, 0 0 10px 2px rgba(201,204,209,0.5)", name: "Chrome", price: 4000 },
     { id: "shadow", ring: "0 0 0 3px #43224a, 0 0 14px 3px rgba(67,34,74,0.8)", name: "Shadow", price: 5000 },
-    { id: "cosmic", ring: null, name: "Cosmic ✨", price: 10000, animated: true },
+    { id: "emeraldring", ring: "0 0 0 3px #3ba55d, 0 0 10px 2px rgba(59,165,93,0.6)", name: "Emerald", price: 1800 },
+    { id: "royalring", ring: "0 0 0 3px #9b59b6, 0 0 12px 2px rgba(155,89,182,0.6)", name: "Royal", price: 3500 },
+    { id: "cosmic", ring: null, name: "Cosmic ✨", price: 10000, animated: true, variant: "rainbow" },
+    { id: "phoenix", ring: null, name: "Phoenix ✨", price: 15000, animated: true, variant: "solar" },
   ];
   // Tints your own sent messages - a left accent bar plus a faint background wash.
   // "prism" is special-cased (animated), see highlightStyleFor.
@@ -723,7 +751,10 @@ const TEMPLATE = `
     { id: "jade", bar: "#3ba55d", bg: "rgba(59,165,93,0.08)", name: "Jade", price: 500 },
     { id: "azure", bar: "#00b0f4", bg: "rgba(0,176,244,0.08)", name: "Azure", price: 500 },
     { id: "amethyst", bar: "#9b59b6", bg: "rgba(155,89,182,0.08)", name: "Amethyst", price: 500 },
-    { id: "prism", bar: null, bg: null, name: "Prism ✨", price: 20000, animated: true },
+    { id: "rosequartz", bar: "#f47fff", bg: "rgba(244,127,255,0.08)", name: "Rose Quartz", price: 500 },
+    { id: "seafoam", bar: "#1abc9c", bg: "rgba(26,188,156,0.08)", name: "Seafoam", price: 500 },
+    { id: "prism", bar: null, bg: null, name: "Prism ✨", price: 20000, animated: true, variant: "rainbow" },
+    { id: "wildfire", bar: null, bg: null, name: "Wildfire ✨", price: 25000, animated: true, variant: "solar" },
   ];
   // A curated vanity line shown under your name on the profile card - free text isn't offered,
   // same reasoning as badges: no moderation surface to worry about.
@@ -735,6 +766,11 @@ const TEMPLATE = `
     { id: "chronic", text: "Chronically Online", price: 3000 },
     { id: "firstname", text: "First Of Their Name", price: 3000 },
     { id: "sauce", text: "Goated With The Sauce", price: 5000 },
+    { id: "certifiedclown", text: "Certified Clown", price: 2000 },
+    { id: "ratiod", text: "Ratio'd", price: 2000 },
+    { id: "builtdifferent", text: "Built Different", price: 4000 },
+    { id: "internetsproblem", text: "Internet's Problem", price: 4000 },
+    { id: "unkillable", text: "Unkillable", price: 8000 },
     { id: "finalboss", text: "The Final Boss", price: 50000, mythic: true },
   ];
   const SHOP_CATALOG = {
@@ -792,18 +828,21 @@ const TEMPLATE = `
     const c = SHOP_COLORS.find((x) => x.id === u.equippedColor);
     return c && !c.rainbow ? c.color : null;
   }
-  // Returns the CSS class for an equipped *animated* color (rainbow/nebula/...), or null if
-  // the equipped color (if any) is a plain flat color.
+  // The variant strings every animated item can carry (color/frame/highlight) - each maps to a
+  // matching CSS class suffix (name-X, avatar-frame-X, msg-highlight-X / shop-X-swatch-X).
+  const ANIMATED_VARIANTS = ["rainbow", "nebula", "solar"];
+  // Returns the CSS class for an equipped *animated* color (rainbow/nebula/supernova/...), or
+  // null if the equipped color (if any) is a plain flat color.
   function animatedColorClass(u) {
     if (!u || !u.equippedColor) return null;
     const c = SHOP_COLORS.find((x) => x.id === u.equippedColor);
     if (!c || !c.rainbow) return null;
-    return c.nebula ? "name-nebula" : "name-rainbow";
+    return "name-" + (c.variant || "rainbow");
   }
   // Applies the right name color (or an animated class) to a name element, given whatever
   // role the caller already resolved for the fallback color.
   function applyNameStyle(el, u, role) {
-    el.classList.remove("name-rainbow", "name-nebula");
+    ANIMATED_VARIANTS.forEach((v) => el.classList.remove("name-" + v));
     const animClass = animatedColorClass(u);
     if (animClass) {
       el.classList.add(animClass);
@@ -827,8 +866,13 @@ const TEMPLATE = `
     el.textContent = b.emoji + " " + b.label;
     container.appendChild(el);
   }
+  // A custom uploaded banner image wins over a purchased shop banner (same precedence as an
+  // uploaded profile picture over the emoji fallback). Returns either { image: url } or one of
+  // SHOP_BANNERS (which has .gradient / .animated), or null if neither is set.
   function bannerFor(u) {
-    if (!u || !u.equippedBanner) return null;
+    if (!u) return null;
+    if (u.bannerUrl) return { image: u.bannerUrl };
+    if (!u.equippedBanner) return null;
     return SHOP_BANNERS.find((x) => x.id === u.equippedBanner) || null;
   }
   function frameFor(u) {
@@ -847,14 +891,14 @@ const TEMPLATE = `
   // the (higher-priority) @mention treatment instead, which the caller clears this for.
   function applyMessageHighlight(row, u) {
     const h = highlightFor(u);
-    row.classList.remove("msg-highlight-animated");
+    ANIMATED_VARIANTS.forEach((v) => row.classList.remove("msg-highlight-" + v));
     if (!h) {
       row.style.background = "";
       row.style.boxShadow = "";
       return;
     }
     if (h.animated) {
-      row.classList.add("msg-highlight-animated");
+      row.classList.add("msg-highlight-" + (h.variant || "rainbow"));
       row.style.background = "";
       row.style.boxShadow = "";
     } else {
@@ -1220,6 +1264,7 @@ const TEMPLATE = `
         role: data.role,
         avatarEmoji: data.avatarEmoji || DEFAULT_EMOJI,
         avatarUrl: data.avatarUrl || null,
+        bannerUrl: data.bannerUrl || null,
         status: data.status || "",
         bio: data.bio || "",
         games: Array.isArray(data.games) ? data.games : [],
@@ -2728,12 +2773,19 @@ const TEMPLATE = `
     return (
       '<div class="shop-nav">' + nav + "</div>" +
       '<div class="mystery-crate-box">' +
-        '<div class="mystery-crate-icon">\u{1F381}</div>' +
-        '<div class="mystery-crate-text">' +
-          '<div class="mystery-crate-title">Mystery Crate</div>' +
-          '<div class="mystery-crate-sub">A random item from anything you don’t already own — commons are likely, Mythics are a long shot.</div>' +
+        '<div id="mystery-crate-idle" class="mystery-crate-idle">' +
+          '<div class="mystery-crate-icon">\u{1F381}</div>' +
+          '<div class="mystery-crate-text">' +
+            '<div class="mystery-crate-title">Mystery Crate</div>' +
+            '<div class="mystery-crate-sub">A random item from anything you don’t already own — commons are likely, Mythics are a long shot.</div>' +
+          "</div>" +
+          '<button id="mystery-crate-btn" class="btn btn-primary">Open for ' + MYSTERY_CRATE_PRICE.toLocaleString() + " ⚡</button>" +
         "</div>" +
-        '<button id="mystery-crate-btn" class="btn btn-primary">Open for ' + MYSTERY_CRATE_PRICE.toLocaleString() + " ⚡</button>" +
+        '<div id="crate-reveal" class="crate-reveal" hidden>' +
+          '<div id="crate-reveal-icon" class="crate-reveal-icon"></div>' +
+          '<div id="crate-reveal-name" class="crate-reveal-name"></div>' +
+          '<div id="crate-reveal-rarity" class="crate-reveal-rarity"></div>' +
+        "</div>" +
       "</div>" +
       sections
     );
@@ -2985,6 +3037,39 @@ const TEMPLATE = `
     }
   }
 
+  // Cycles the reveal box through random items (fast, then slowing down) before settling on the
+  // one actually won - called only after the purchase is already confirmed, so the animation
+  // can never land on something different from what the transaction really granted.
+  async function playCrateRevealAnimation(kind, item) {
+    const allItems = [];
+    Object.keys(SHOP_CATALOG).forEach((k) => SHOP_CATALOG[k].forEach((it) => allItems.push({ kind: k, item: it })));
+    const idle = $("#mystery-crate-idle");
+    const reveal = $("#crate-reveal");
+    const icon = $("#crate-reveal-icon");
+    const nameEl = $("#crate-reveal-name");
+    const rarityEl = $("#crate-reveal-rarity");
+    idle.hidden = true;
+    reveal.hidden = false;
+    reveal.classList.remove("crate-reveal-landed");
+    reveal.style.removeProperty("--rarity-color");
+    const steps = 16;
+    for (let i = 0; i < steps; i++) {
+      const last = i === steps - 1;
+      const show = last ? { kind, item } : allItems[Math.floor(Math.random() * allItems.length)];
+      icon.innerHTML = "";
+      icon.appendChild(shopPreviewEl(show.kind, show.item));
+      nameEl.textContent = show.item.name || show.item.label || show.item.text;
+      rarityEl.textContent = last ? rarityFor(show.item).label : "";
+      await wait(55 + i * 11); // eases out, like a slot reel coasting to a stop
+    }
+    const rarity = rarityFor(item);
+    reveal.style.setProperty("--rarity-color", rarity.color);
+    rarityEl.textContent = rarity.label;
+    reveal.classList.add("crate-reveal-landed");
+    await wait(1600);
+    reveal.hidden = true;
+    idle.hidden = false;
+  }
   async function openMysteryCrate() {
     if (!me) return;
     const btn = $("#mystery-crate-btn");
@@ -3023,19 +3108,15 @@ const TEMPLATE = `
         if (cur < MYSTERY_CRATE_PRICE) throw new Error("Not enough Volts.");
         tx.update(uref, { volts: cur - MYSTERY_CRATE_PRICE, [ownedField]: owned.concat([item.id]) });
       });
+      // Only now that the win is actually confirmed does the reveal get to show it.
       me.volts -= MYSTERY_CRATE_PRICE;
       me[ownedField] = (me[ownedField] || []).concat([item.id]);
       updateCasinoBalance();
+      await playCrateRevealAnimation(kind, item);
       renderShop();
       const rarity = rarityFor(item);
       const itemName = item.name || item.label || item.text;
       setMsg("#casino-msg", "\u{1F389} Crate opened — you got the " + rarity.label + " " + itemName + "! Equip it below.", "ok");
-      const box = $(".mystery-crate-box");
-      if (box) {
-        box.classList.remove("crate-pop");
-        void box.offsetWidth; // restart the animation if it's already mid-play
-        box.classList.add("crate-pop");
-      }
     } catch (e) {
       setMsg("#casino-msg", e.message === "already-owned" ? "Lucky timing — you just unlocked that one. Try again!" : "Couldn't open crate: " + e.message, "error");
     } finally {
@@ -3048,7 +3129,7 @@ const TEMPLATE = `
   function shopPreviewEl(kind, item) {
     const el = document.createElement("span");
     if (kind === "color") {
-      el.className = "shop-swatch" + (item.rainbow ? (item.nebula ? " shop-swatch-nebula" : " shop-swatch-rainbow") : "");
+      el.className = "shop-swatch" + (item.rainbow ? " shop-swatch-" + (item.variant || "rainbow") : "");
       if (!item.rainbow) el.style.background = item.color;
     } else if (kind === "badge") {
       el.className = "shop-badge-emoji";
@@ -3057,10 +3138,10 @@ const TEMPLATE = `
       el.className = "shop-banner-swatch" + (item.animated ? " shop-banner-animated" : "");
       el.style.background = item.gradient;
     } else if (kind === "frame") {
-      el.className = "shop-frame-swatch" + (item.animated ? " avatar-frame-cosmic" : "");
+      el.className = "shop-frame-swatch" + (item.animated ? " avatar-frame-" + (item.variant || "rainbow") : "");
       if (!item.animated) el.style.boxShadow = item.ring;
     } else if (kind === "highlight") {
-      el.className = "shop-highlight-swatch" + (item.animated ? " shop-highlight-animated" : "");
+      el.className = "shop-highlight-swatch" + (item.animated ? " shop-highlight-" + (item.variant || "rainbow") : "");
       if (!item.animated) {
         el.style.background = item.bg;
         el.style.boxShadow = "inset 3px 0 0 " + item.bar;
@@ -3217,7 +3298,7 @@ const TEMPLATE = `
           row.classList.add("mentioned");
           row.style.background = ""; // let the @mention highlight win over a cosmetic one
           row.style.boxShadow = "";
-          row.classList.remove("msg-highlight-animated");
+          ANIMATED_VARIANTS.forEach((v) => row.classList.remove("msg-highlight-" + v));
         }
         body.appendChild(text);
       }
@@ -4654,9 +4735,23 @@ const TEMPLATE = `
     box.appendChild(makeAvatar({ avatarUrl: url, avatarEmoji: selectedAvatarEmoji }, me.uid, "avatar-80", false));
   }
 
+  function renderBannerPreview() {
+    const box = $("#banner-preview");
+    const url = pendingBanner === undefined ? me.bannerUrl : pendingBanner;
+    if (url) box.style.background = "center / cover no-repeat url(" + JSON.stringify(url) + ")";
+    else {
+      // No custom image - fall back to showing the equipped shop banner (or the default
+      // gradient) so the preview always matches what the real profile card will show.
+      const banner = pendingBanner === null ? null : bannerFor(me);
+      box.style.background = banner && !banner.image ? banner.gradient : "";
+    }
+  }
+
   $("#settings-btn").addEventListener("click", () => {
     if (!me) return;
     pendingPfp = undefined;
+    pendingBanner = undefined;
+    renderBannerPreview();
     selectedAvatarEmoji = me.avatarEmoji;
     avatarGrid.querySelectorAll(".avatar-choice").forEach((b) => b.classList.toggle("selected", b.textContent === selectedAvatarEmoji));
     $("#profile-name").value = me.displayName;
@@ -4697,6 +4792,24 @@ const TEMPLATE = `
     renderPfpPreview();
   });
 
+  $("#banner-upload-btn").addEventListener("click", () => $("#banner-input").click());
+  $("#banner-input").addEventListener("change", async () => {
+    const file = $("#banner-input").files[0];
+    $("#banner-input").value = "";
+    if (!file) return;
+    try {
+      pendingBanner = await readImageFile(file, { maxDim: 640, square: false, quality: 0.8 });
+      renderBannerPreview();
+      setMsg("#profile-msg", "Banner ready. Click Save changes to apply.", "ok");
+    } catch (e) {
+      setMsg("#profile-msg", e.message, "error");
+    }
+  });
+  $("#banner-remove-btn").addEventListener("click", () => {
+    pendingBanner = null;
+    renderBannerPreview();
+  });
+
   $("#profile-save-btn").addEventListener("click", async () => {
     if (!me) return;
     const displayName = $("#profile-name").value.trim();
@@ -4710,9 +4823,12 @@ const TEMPLATE = `
     const update = { displayName, status, bio, games, avatarEmoji: selectedAvatarEmoji };
     if (pendingPfp === null) update.avatarUrl = deleteField();
     else if (typeof pendingPfp === "string") update.avatarUrl = pendingPfp;
+    if (pendingBanner === null) update.bannerUrl = deleteField();
+    else if (typeof pendingBanner === "string") update.bannerUrl = pendingBanner;
     try {
       await updateDoc(doc(db, "users", me.uid), update);
       pendingPfp = undefined;
+      pendingBanner = undefined;
       setMsg("#profile-msg", "Saved.", "ok");
     } catch (e) {
       setMsg("#profile-msg", "Couldn't save: " + e.message, "error");
@@ -4784,7 +4900,11 @@ const TEMPLATE = `
     closeAllModals();
     const bannerEl = $("#profile-card-banner");
     const banner = bannerFor(u);
-    bannerEl.style.background = banner ? banner.gradient : "";
+    if (banner && banner.image) {
+      bannerEl.style.background = "center / cover no-repeat url(" + JSON.stringify(banner.image) + ")";
+    } else {
+      bannerEl.style.background = banner ? banner.gradient : "";
+    }
     bannerEl.classList.toggle("banner-animated", !!(banner && banner.animated));
     const av = $("#profile-card-avatar");
     av.innerHTML = "";

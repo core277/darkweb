@@ -688,18 +688,27 @@ svg { width: 20px; height: 20px; display: block; }
 .shop-nav-pill:hover { background: var(--sidebar-hover); border-color: var(--blurple); }
 
 .mystery-crate-box {
-  width: 100%; align-self: stretch; display: flex; align-items: center; gap: 16px;
-  padding: 16px 18px; margin-bottom: 24px; border-radius: 12px;
+  width: 100%; align-self: stretch; min-height: 76px; display: flex; align-items: center;
+  padding: 16px 18px; margin-bottom: 24px; border-radius: 12px; overflow: hidden;
   background: linear-gradient(135deg, rgba(88,101,242,0.18), rgba(255,60,172,0.12));
   border: 1px solid rgba(88,101,242,0.35);
 }
+.mystery-crate-idle { display: flex; align-items: center; gap: 16px; width: 100%; }
 .mystery-crate-icon { font-size: 36px; line-height: 1; flex-shrink: 0; }
 .mystery-crate-text { flex: 1; min-width: 160px; }
 .mystery-crate-title { font-size: 15px; font-weight: 700; color: var(--text-strong); }
 .mystery-crate-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .mystery-crate-box .btn { flex-shrink: 0; }
-@keyframes dw-crate-pop { 0% { transform: scale(1); } 30% { transform: scale(1.03); } 100% { transform: scale(1); } }
-.mystery-crate-box.crate-pop { animation: dw-crate-pop 0.4s ease; }
+
+/* The reveal sequence: cycles through random item previews, then settles with a flash of the
+   winning rarity's color before handing control back to the idle "Open" button. */
+.crate-reveal { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 4px 0; }
+.crate-reveal-icon { transform: scale(1.8); display: flex; align-items: center; justify-content: center; height: 40px; }
+.crate-reveal-name { font-size: 15px; font-weight: 700; color: var(--text-strong); }
+.crate-reveal-rarity { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--rarity-color, var(--muted)); min-height: 14px; }
+@keyframes dw-crate-land { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+.crate-reveal.crate-reveal-landed { animation: dw-crate-land 0.5s ease; }
+.crate-reveal.crate-reveal-landed .crate-reveal-name { color: var(--rarity-color, var(--text-strong)); }
 
 .shop-section { margin-bottom: 28px; width: 100%; align-self: stretch; scroll-margin-top: 50px; }
 .shop-section h3 {
@@ -768,12 +777,22 @@ svg { width: 20px; height: 20px; display: block; }
   0%, 100% { box-shadow: 0 0 2px rgba(255, 180, 60, 0.4); }
   50% { box-shadow: 0 0 10px rgba(255, 60, 172, 0.7); }
 }
+/* Every animated cosmetic comes in one of three color variants - rainbow, nebula (blue/purple/
+   pink) or solar (fire) - reused identically across name colors, avatar frames, and message
+   highlights so adding a new animated item of an existing variant needs zero new CSS. */
 .shop-swatch-nebula { background: linear-gradient(90deg, #00c3ff, #7a3cff, #ff3cac, #00c3ff); background-size: 400% 100%; animation: dw-rainbow 4s linear infinite; }
 .name-nebula {
   background: linear-gradient(90deg, #00c3ff, #7a3cff, #ff3cac, #00c3ff);
   background-size: 400% 100%;
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
   animation: dw-rainbow 4s linear infinite;
+}
+.shop-swatch-solar { background: linear-gradient(90deg, #ff3c00, #ff9900, #ffe14d, #ff3c00); background-size: 400% 100%; animation: dw-rainbow 2.5s linear infinite; }
+.name-solar {
+  background: linear-gradient(90deg, #ff3c00, #ff9900, #ffe14d, #ff3c00);
+  background-size: 400% 100%;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
+  animation: dw-rainbow 2.5s linear infinite;
 }
 .shop-banner-animated, .profile-banner.banner-animated { background-size: 300% 300% !important; animation: dw-shimmer 6s ease infinite; }
 @keyframes dw-shimmer {
@@ -783,27 +802,39 @@ svg { width: 20px; height: 20px; display: block; }
 .shop-frame-swatch { width: 28px; height: 28px; border-radius: 50%; background: var(--sidebar-hover); }
 
 /* Avatar frames: a glow ring (box-shadow, applied inline per frame) or, for the premium
-   animated frame, a rotating conic-gradient ring behind the avatar via ::before. */
-.avatar-frame-cosmic { position: relative; z-index: 0; }
-.avatar-frame-cosmic::before {
+   animated frames, a rotating conic-gradient ring behind the avatar via ::before. */
+.avatar-frame-rainbow, .avatar-frame-solar { position: relative; z-index: 0; }
+.avatar-frame-rainbow::before, .avatar-frame-solar::before {
   content: ""; position: absolute; inset: -4px; border-radius: 50%; z-index: -1;
-  background: conic-gradient(from 0deg, #ff0000, #ff9900, #33ff00, #00fff6, #0066ff, #cc00ff, #ff0000);
   animation: dw-spin 2.5s linear infinite;
 }
+.avatar-frame-rainbow::before { background: conic-gradient(from 0deg, #ff0000, #ff9900, #33ff00, #00fff6, #0066ff, #cc00ff, #ff0000); }
+.avatar-frame-solar::before { background: conic-gradient(from 0deg, #ff3c00, #ff9900, #ffe14d, #ff3c00); animation-duration: 1.8s; }
 @keyframes dw-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 /* Message highlights: a tinted background + left accent bar on your own chat rows. */
 .shop-highlight-swatch { width: 40px; height: 28px; border-radius: 6px; background: var(--sidebar-hover); }
-.shop-highlight-animated {
+.shop-highlight-rainbow {
   background: linear-gradient(90deg, #ff0000, #ff9900, #33ff00, #00fff6, #0066ff, #cc00ff, #ff0000);
   background-size: 400% 100%;
   animation: dw-rainbow 3s linear infinite;
 }
-.msg-highlight-animated {
+.shop-highlight-solar {
+  background: linear-gradient(90deg, #ff3c00, #ff9900, #ffe14d, #ff3c00);
+  background-size: 400% 100%;
+  animation: dw-rainbow 2s linear infinite;
+}
+.msg-highlight-rainbow {
   box-shadow: inset 3px 0 0 #ff3cac;
   background: linear-gradient(90deg, rgba(255,0,0,0.08), rgba(255,153,0,0.08), rgba(51,255,0,0.08), rgba(0,255,246,0.08), rgba(0,102,255,0.08), rgba(204,0,255,0.08), rgba(255,0,0,0.08));
   background-size: 400% 100%;
   animation: dw-rainbow 5s linear infinite;
+}
+.msg-highlight-solar {
+  box-shadow: inset 3px 0 0 #ff6a00;
+  background: linear-gradient(90deg, rgba(255,60,0,0.1), rgba(255,153,0,0.1), rgba(255,225,77,0.1), rgba(255,60,0,0.1));
+  background-size: 400% 100%;
+  animation: dw-rainbow 3s linear infinite;
 }
 
 #composer { padding: 0 16px 24px; flex-shrink: 0; position: relative; }
@@ -945,6 +976,11 @@ svg { width: 20px; height: 20px; display: block; }
 .settings-section h3 { margin: 28px 0 0; font-size: 16px; font-weight: 600; color: var(--text-strong); }
 .pfp-row { display: flex; align-items: center; gap: 20px; margin-top: 12px; }
 .pfp-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.banner-upload-row { display: flex; align-items: center; gap: 20px; margin-top: 12px; margin-bottom: 20px; }
+.banner-preview {
+  width: 140px; height: 56px; border-radius: 8px; background: linear-gradient(135deg, #2a2e6e, #0a5cff 60%, #39ff14);
+  flex-shrink: 0;
+}
 .avatar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
 .avatar-choice { font-size: 22px; height: 44px; background: var(--sidebar); border-radius: 6px; }
 .avatar-choice:hover { background: var(--sidebar-hover); }
