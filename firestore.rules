@@ -197,6 +197,17 @@ service cloud.firestore {
         }
       }
 
+      // Multiplayer blackjack: one shared table per channel (cards, turn order, bet amounts -
+      // never Volts themselves). Any non-banned member can read/write it - that's intentionally
+      // broad, but it's safe: the actual currency only ever moves through a player's own
+      // users/{uid} doc via the rule above, which still only that player can touch. Worst case
+      // a tampered table doc gives a confusing shared game state, never someone else's balance.
+      match /channels/{channelId}/bjTable/{tableId} {
+        allow read: if canAccess(serverId);
+        allow create, update: if canAccess(serverId) && isNotBanned();
+        allow delete: if false;
+      }
+
       match /voiceChannels/{channelId}/participants/{userId} {
         allow read: if canAccess(serverId);
         // create and update share one condition on purpose: setDoc() on a doc that still exists

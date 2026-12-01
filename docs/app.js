@@ -1033,6 +1033,7 @@ const TEMPLATE = `
     voiceListeners.forEach((fn) => fn());
     voiceListeners.clear();
     voiceParticipants.clear();
+    teardownBjTable();
   }
 
   function stopSessionListeners() {
@@ -2351,6 +2352,7 @@ const TEMPLATE = `
   function selectTextChannel(ch, attempt = 0) {
     if (ch.type === "forum") return selectForumChannel(ch, attempt);
     if (ch.type === "casino") return selectCasinoChannel(ch);
+    teardownBjTable();
     if (inDm()) leaveDmView();
     resetForumUi();
     const switching = attempt > 0 || !currentTextChannel || currentTextChannel.id !== ch.id;
@@ -2383,6 +2385,7 @@ const TEMPLATE = `
   const postsCol = (ch) => collection(db, "servers", currentServer.id, "channels", ch.id, "posts");
 
   function selectForumChannel(ch, attempt = 0) {
+    teardownBjTable();
     if (inDm()) leaveDmView();
     const switching = attempt > 0 || !currentTextChannel || currentTextChannel.id !== ch.id;
     currentTextChannel = ch;
@@ -2753,6 +2756,7 @@ const TEMPLATE = `
     $("#app-screen").classList.remove("sidebar-open");
     renderChannels();
     renderCasinoHome();
+    subscribeBjTable();
   }
 
   // Builds the whole Shop tab's inner HTML: a jump-nav strip, the Mystery Crate feature box,
@@ -2806,6 +2810,7 @@ const TEMPLATE = `
           '<button class="tab-btn" data-ctab="wheel">\u{1F3A1} Wheel</button>' +
           '<button class="tab-btn" data-ctab="roulette">\u{1F3AF} Roulette</button>' +
           '<button class="tab-btn" data-ctab="blackjack">\u{1F0CF} Blackjack</button>' +
+          '<button class="tab-btn" data-ctab="bjtable">\u{1F0A1} BJ Table</button>' +
           '<button class="tab-btn" data-ctab="shop">\u{1F6CD}️ Shop</button>' +
           '<button class="tab-btn" data-ctab="board">\u{1F3C6} Volt Lords</button>' +
         "</div>" +
@@ -2877,6 +2882,29 @@ const TEMPLATE = `
           "</div>" +
           '<div class="casino-paytable">Blackjack pays 3:2 · Dealer stands on 17 · Push returns your bet</div>' +
         "</div>" +
+        '<div id="ctab-bjtable" class="casino-tab" hidden>' +
+          '<div id="bjt-status" class="bjt-status"></div>' +
+          '<div class="bj-table">' +
+            '<div class="bj-hand-row"><div class="bj-hand-label">Dealer <span id="bjt-dealer-total"></span></div><div id="bjt-dealer-cards" class="bj-cards"></div></div>' +
+          "</div>" +
+          '<div id="bjt-seats" class="bjt-seats"></div>' +
+          '<div id="bjt-join-row" class="bjt-join-row"><button id="bjt-join-btn" class="btn btn-primary">Take a Seat</button></div>' +
+          '<div class="casino-bet-row" id="bjt-bet-row" hidden><label>Bet <input id="bjt-bet" type="number" min="10" step="10" value="50" /></label>' +
+          '<div class="bet-quick-row">' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bjt-bet" data-frac="0.3333">1/3</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bjt-bet" data-frac="0.5">1/2</button>' +
+            '<button type="button" class="btn btn-sm btn-secondary bet-quick-btn" data-target="bjt-bet" data-frac="1">All In</button>' +
+          "</div>" +
+          '<button id="bjt-leave-btn" class="btn btn-secondary">Leave Seat</button></div>' +
+          '<button id="bjt-deal-btn" class="btn btn-primary" hidden>Deal Round</button>' +
+          '<div class="bj-actions" id="bjt-actions" hidden>' +
+            '<button id="bjt-hit-btn" class="btn btn-secondary">Hit</button>' +
+            '<button id="bjt-stand-btn" class="btn btn-secondary">Stand</button>' +
+            '<button id="bjt-double-btn" class="btn btn-secondary">Double Down</button>' +
+          "</div>" +
+          '<button id="bjt-newround-btn" class="btn btn-primary" hidden>New Round</button>' +
+          '<div class="casino-paytable">Up to ' + BJT_MAX_SEATS + ' players share one dealer hand. Everyone takes their turn, then the dealer plays once for the whole table and each player settles their own Volts.</div>' +
+        "</div>" +
         '<div id="ctab-shop" class="casino-tab shop-tab-layout" hidden>' + shopTabHtml() + "</div>" +
         '<div id="ctab-board" class="casino-tab" hidden><div id="casino-board-list"></div></div>' +
         '<div id="casino-msg" class="form-msg"></div>' +
@@ -2900,12 +2928,23 @@ const TEMPLATE = `
     $("#bj-hit-btn").addEventListener("click", bjHit);
     $("#bj-stand-btn").addEventListener("click", bjStand);
     $("#bj-double-btn").addEventListener("click", bjDouble);
+    $("#bjt-join-btn").addEventListener("click", mpJoinTable);
+    $("#bjt-leave-btn").addEventListener("click", mpLeaveTable);
+    $("#bjt-deal-btn").addEventListener("click", mpDealRound);
+    $("#bjt-hit-btn").addEventListener("click", mpHit);
+    $("#bjt-stand-btn").addEventListener("click", mpStand);
+    $("#bjt-double-btn").addEventListener("click", mpDouble);
+    $("#bjt-newround-btn").addEventListener("click", mpNewRound);
+    $("#bjt-bet").addEventListener("change", () => {
+      mpSetBet(Math.max(0, Math.floor(Number($("#bjt-bet").value) || 0)));
+    });
     $$(".bet-quick-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (!me) return;
         const frac = Number(btn.dataset.frac);
         const input = $("#" + btn.dataset.target);
         input.value = Math.max(10, Math.floor((me.volts || 0) * frac));
+        if (btn.dataset.target === "bjt-bet") mpSetBet(Number(input.value));
       });
     });
     $$(".shop-nav-pill").forEach((btn) => {
@@ -3293,6 +3332,440 @@ const TEMPLATE = `
       dealBtn.disabled = false;
       renderBlackjackTable();
     }
+  }
+
+  // ---- Multiplayer Blackjack: one shared dealer hand per casino channel, up to 4 seats. ----
+  // Volts only ever move through applyCasinoResult() against the acting player's OWN uid (same
+  // as every other game), so even if someone tampered with the shared table doc, the worst case
+  // is a confusing shared game state - never someone else's balance. See firestore.rules.
+  const BJT_MAX_SEATS = 4;
+  let unsubBjTable = null;
+  let bjTableData = null;
+
+  function bjTableDocRef() {
+    return doc(db, "servers", currentServer.id, "channels", currentTextChannel.id, "bjTable", "current");
+  }
+
+  function teardownBjTable() {
+    if (unsubBjTable) unsubBjTable();
+    unsubBjTable = null;
+    bjTableData = null;
+  }
+
+  function subscribeBjTable() {
+    teardownBjTable();
+    if (!currentServer || !currentTextChannel || currentTextChannel.type !== "casino") return;
+    const sid = currentServer.id;
+    const cid = currentTextChannel.id;
+    unsubBjTable = onSnapshot(
+      doc(db, "servers", sid, "channels", cid, "bjTable", "current"),
+      (snap) => {
+        if (!currentServer || currentServer.id !== sid || !currentTextChannel || currentTextChannel.id !== cid) return;
+        bjTableData = snap.exists() ? snap.data() : null;
+        renderBjTable();
+        mpAdvanceDealer();
+        mpSettleMine();
+      },
+      (err) => console.error("Dark Web: bjTable listener", err)
+    );
+  }
+
+  function bjtNextTurn(seatOrder, seats, afterUid) {
+    const idx = seatOrder.indexOf(afterUid);
+    for (let i = idx + 1; i < seatOrder.length; i++) {
+      if (seats[seatOrder[i]] && seats[seatOrder[i]].status === "playing") return seatOrder[i];
+    }
+    return null;
+  }
+
+  async function mpJoinTable() {
+    if (!me || currentTextChannel.type !== "casino") return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        const d = snap.exists() ? snap.data() : null;
+        if (d && d.seats && d.seats[me.uid]) return; // already seated
+        if (d && d.phase && d.phase !== "waiting") throw new Error("A round is in progress - wait for it to finish before joining.");
+        const seatOrder = (d && d.seatOrder) || [];
+        if (seatOrder.length >= BJT_MAX_SEATS) throw new Error("The table is full (" + BJT_MAX_SEATS + " seats).");
+        const seats = { ...((d && d.seats) || {}) };
+        seats[me.uid] = {
+          displayName: me.displayName,
+          avatarEmoji: me.avatarEmoji || null,
+          avatarUrl: me.avatarUrl || null,
+          bet: 0,
+          hand: [],
+          status: "betting",
+          settled: false,
+          result: null,
+        };
+        tx.set(ref, {
+          phase: "waiting",
+          seats,
+          seatOrder: seatOrder.concat([me.uid]),
+          dealerHand: (d && d.dealerHand) || [],
+          dealerHoleHidden: true,
+          currentTurnUid: null,
+          deck: (d && d.deck) || [],
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", e.message, "error");
+    }
+  }
+
+  async function mpLeaveTable() {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (!d.seats || !d.seats[me.uid]) return;
+        if (d.phase && d.phase !== "waiting") throw new Error("You can't leave mid-round.");
+        const seats = { ...d.seats };
+        delete seats[me.uid];
+        const seatOrder = (d.seatOrder || []).filter((u) => u !== me.uid);
+        tx.set(ref, { ...d, seats, seatOrder, updatedAt: serverTimestamp() });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", e.message, "error");
+    }
+  }
+
+  async function mpSetBet(amount) {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await updateDoc(ref, { ["seats." + me.uid + ".bet"]: Math.max(0, amount) });
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't set bet: " + e.message, "error");
+    }
+  }
+
+  async function mpDealRound() {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error("No one is seated yet.");
+        const d = snap.data();
+        if (d.phase !== "waiting") throw new Error("A round is already in progress.");
+        const seatOrder = d.seatOrder || [];
+        const seats = { ...d.seats };
+        const activeUids = seatOrder.filter((u) => seats[u] && seats[u].bet > 0);
+        if (!activeUids.length) throw new Error("Nobody has placed a bet yet.");
+        const deck = freshShoe();
+        const dealerHand = [deck.pop(), deck.pop()];
+        seatOrder.forEach((u) => {
+          if (activeUids.includes(u)) {
+            seats[u] = { ...seats[u], hand: [deck.pop(), deck.pop()], status: "playing", settled: false, result: null };
+          } else {
+            seats[u] = { ...seats[u], hand: [], status: "sitting-out", settled: true, result: null };
+          }
+        });
+        activeUids.forEach((u) => {
+          if (isBlackjack(seats[u].hand)) seats[u].status = "blackjack";
+        });
+        const firstToAct = activeUids.find((u) => seats[u].status === "playing") || null;
+        tx.set(ref, {
+          phase: firstToAct ? "playing" : "dealer",
+          seats,
+          seatOrder,
+          dealerHand,
+          dealerHoleHidden: true,
+          currentTurnUid: firstToAct,
+          deck,
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", e.message, "error");
+    }
+  }
+
+  async function mpHit() {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (d.phase !== "playing" || d.currentTurnUid !== me.uid) return;
+        const seats = { ...d.seats };
+        const mySeat = { ...seats[me.uid] };
+        const deck = d.deck.slice();
+        mySeat.hand = mySeat.hand.concat([deck.pop()]);
+        if (handValue(mySeat.hand) > 21) mySeat.status = "busted";
+        seats[me.uid] = mySeat;
+        let currentTurnUid = d.currentTurnUid;
+        let phase = d.phase;
+        if (mySeat.status === "busted") {
+          currentTurnUid = bjtNextTurn(d.seatOrder, seats, me.uid);
+          phase = currentTurnUid ? "playing" : "dealer";
+        }
+        tx.set(ref, { ...d, seats, deck, currentTurnUid, phase, updatedAt: serverTimestamp() });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't hit: " + e.message, "error");
+    }
+  }
+
+  async function mpStand() {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (d.phase !== "playing" || d.currentTurnUid !== me.uid) return;
+        const seats = { ...d.seats };
+        seats[me.uid] = { ...seats[me.uid], status: "stood" };
+        const nextUid = bjtNextTurn(d.seatOrder, seats, me.uid);
+        tx.set(ref, { ...d, seats, currentTurnUid: nextUid, phase: nextUid ? "playing" : "dealer", updatedAt: serverTimestamp() });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't stand: " + e.message, "error");
+    }
+  }
+
+  async function mpDouble() {
+    if (!me) return;
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (d.phase !== "playing" || d.currentTurnUid !== me.uid) return;
+        const mySeatBefore = d.seats[me.uid];
+        if (!mySeatBefore || mySeatBefore.hand.length !== 2) throw new Error("Can only double on your first two cards.");
+        const userSnap = await tx.get(doc(db, "users", me.uid));
+        const curVolts = (userSnap.data() || {}).volts || 0;
+        if (curVolts < mySeatBefore.bet * 2) throw new Error("Not enough Volts to double down.");
+        const seats = { ...d.seats };
+        const deck = d.deck.slice();
+        const mySeat = { ...mySeatBefore, bet: mySeatBefore.bet * 2, hand: mySeatBefore.hand.concat([deck.pop()]) };
+        mySeat.status = handValue(mySeat.hand) > 21 ? "busted" : "stood"; // doubling always ends your turn
+        seats[me.uid] = mySeat;
+        const nextUid = bjtNextTurn(d.seatOrder, seats, me.uid);
+        tx.set(ref, { ...d, seats, deck, currentTurnUid: nextUid, phase: nextUid ? "playing" : "dealer", updatedAt: serverTimestamp() });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", e.message, "error");
+    }
+  }
+
+  // Driven reactively by every connected client's onSnapshot callback - deliberately idempotent
+  // (re-reads the live phase inside the transaction before acting) so it's safe for several
+  // people to be watching the same table at once; a small random stagger keeps them from all
+  // racing to draw the same card at the exact same instant.
+  async function mpAdvanceDealer() {
+    if (!bjTableData || bjTableData.phase !== "dealer") return;
+    await wait(500 + Math.random() * 500);
+    if (!bjTableData || bjTableData.phase !== "dealer") return; // someone else already moved on
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (d.phase !== "dealer") return;
+        const total = handValue(d.dealerHand);
+        if (!isBlackjack(d.dealerHand) && total < 17) {
+          const deck = d.deck.slice();
+          const dealerHand = d.dealerHand.concat([deck.pop()]);
+          tx.set(ref, { ...d, dealerHand, deck, updatedAt: serverTimestamp() });
+        } else {
+          tx.set(ref, { ...d, dealerHoleHidden: false, phase: "settling", updatedAt: serverTimestamp() });
+        }
+      });
+    } catch (e) {
+      console.error("Dark Web: bjTable dealer advance failed", e);
+    }
+  }
+
+  // Each player settles only their own seat, against their own Volts, the moment the table
+  // reaches "settling" - never a different client paying out on someone else's behalf. Claiming
+  // the seat (an atomic settled:false -> true flip) happens strictly before any Volts move, so a
+  // dropped connection between "claim" and "pay" can never cause a double payout - at worst it
+  // can cause a missed one, which is the safe direction to fail in.
+  async function mpSettleMine() {
+    if (!me || !bjTableData || bjTableData.phase !== "settling") return;
+    const mySeat = bjTableData.seats && bjTableData.seats[me.uid];
+    if (!mySeat || mySeat.settled) return;
+    const ref = bjTableDocRef();
+    let claimed = null;
+    try {
+      claimed = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return null;
+        const d = snap.data();
+        const seat = d.seats && d.seats[me.uid];
+        if (!seat || seat.settled || d.phase !== "settling") return null;
+        const seats = { ...d.seats, [me.uid]: { ...seat, settled: true } };
+        tx.set(ref, { ...d, seats, updatedAt: serverTimestamp() });
+        return { seat, dealerHand: d.dealerHand };
+      });
+    } catch (e) {
+      console.error("Dark Web: bjTable settle-claim failed", e);
+      return;
+    }
+    if (!claimed) return;
+
+    const { seat, dealerHand } = claimed;
+    const dealerTotal = handValue(dealerHand);
+    const dealerBJ = isBlackjack(dealerHand);
+    const playerTotal = handValue(seat.hand);
+    const playerBJ = isBlackjack(seat.hand);
+    let mult, result;
+    if (seat.status === "busted" || playerTotal > 21) {
+      mult = 0;
+      result = "lose";
+    } else if (playerBJ && dealerBJ) {
+      mult = 1;
+      result = "push";
+    } else if (playerBJ) {
+      mult = 2.5;
+      result = "blackjack";
+    } else if (dealerBJ) {
+      mult = 0;
+      result = "lose";
+    } else if (dealerTotal > 21 || playerTotal > dealerTotal) {
+      mult = 2;
+      result = "win";
+    } else if (playerTotal < dealerTotal) {
+      mult = 0;
+      result = "lose";
+    } else {
+      mult = 1;
+      result = "push";
+    }
+
+    try {
+      const { next } = await applyCasinoResult(seat.bet, mult);
+      me.volts = next;
+      updateCasinoBalance();
+      await updateDoc(ref, { ["seats." + me.uid + ".result"]: result }).catch(() => {});
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't settle your blackjack hand: " + e.message, "error");
+    }
+  }
+
+  async function mpNewRound() {
+    const ref = bjTableDocRef();
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const d = snap.data();
+        if (d.phase !== "settling") return;
+        const seats = {};
+        Object.keys(d.seats).forEach((u) => {
+          seats[u] = { ...d.seats[u], hand: [], status: "betting", settled: false, result: null };
+        });
+        tx.set(ref, {
+          ...d,
+          seats,
+          phase: "waiting",
+          dealerHand: [],
+          dealerHoleHidden: true,
+          currentTurnUid: null,
+          deck: [],
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      setMsg("#casino-msg", "Couldn't start a new round: " + e.message, "error");
+    }
+  }
+
+  function bjtResultText(seat) {
+    if (seat.result === "win") return "Won!";
+    if (seat.result === "blackjack") return "Blackjack win!";
+    if (seat.result === "push") return "Push";
+    if (seat.result === "lose") return "Lost";
+    return "";
+  }
+  function bjtSeatStatusText(seat) {
+    if (seat.status === "sitting-out") return "Sitting out";
+    if (seat.settled) return bjtResultText(seat);
+    if (seat.status === "busted") return "Bust";
+    if (seat.status === "blackjack") return "Blackjack!";
+    if (seat.status === "stood") return "Stood";
+    if (seat.status === "playing") return "Playing…";
+    return "";
+  }
+  function bjtStatusText(d) {
+    if (!d || !d.seatOrder || !d.seatOrder.length) return "No one is seated yet. Take a seat to start a table.";
+    if (d.phase === "waiting") return "Waiting for bets — click Deal Round once everyone's ready.";
+    if (d.phase === "playing") return "Waiting on a player's turn…";
+    if (d.phase === "dealer") return "Dealer is playing…";
+    if (d.phase === "settling") return "Round over — click New Round when you're ready to play again.";
+    return "";
+  }
+
+  function renderBjTable() {
+    const seatsBox = $("#bjt-seats");
+    if (!seatsBox) return;
+    const d = bjTableData;
+    const dealerBox = $("#bjt-dealer-cards");
+    dealerBox.innerHTML = "";
+    if (d && d.dealerHand) d.dealerHand.forEach((c, i) => dealerBox.appendChild(bjCardEl(c, i === 1 && d.dealerHoleHidden)));
+    $("#bjt-dealer-total").textContent =
+      !d || !d.dealerHand || !d.dealerHand.length
+        ? ""
+        : d.dealerHoleHidden
+          ? "(" + cardValue(d.dealerHand[0]) + "+?)"
+          : "(" + handValue(d.dealerHand) + ")";
+
+    seatsBox.innerHTML = "";
+    const seatOrder = (d && d.seatOrder) || [];
+    seatOrder.forEach((uid) => {
+      const seat = d.seats[uid];
+      if (!seat) return;
+      const seatEl = document.createElement("div");
+      seatEl.className =
+        "bjt-seat" + (d.currentTurnUid === uid ? " bjt-seat-turn" : "") + (me && uid === me.uid ? " bjt-seat-mine" : "");
+      const head = document.createElement("div");
+      head.className = "bjt-seat-head";
+      head.appendChild(makeAvatar(seat, uid, "avatar-24", false));
+      const name = document.createElement("span");
+      name.textContent = seat.displayName + (me && uid === me.uid ? " (you)" : "");
+      head.appendChild(name);
+      const bet = document.createElement("span");
+      bet.className = "bjt-seat-bet";
+      bet.textContent = "⚡" + (seat.bet || 0);
+      head.appendChild(bet);
+      seatEl.appendChild(head);
+      const cardsEl = document.createElement("div");
+      cardsEl.className = "bj-cards bj-cards-sm";
+      (seat.hand || []).forEach((c) => cardsEl.appendChild(bjCardEl(c, false)));
+      seatEl.appendChild(cardsEl);
+      const statusEl = document.createElement("div");
+      statusEl.className = "bjt-seat-status";
+      statusEl.textContent = bjtSeatStatusText(seat);
+      seatEl.appendChild(statusEl);
+      seatsBox.appendChild(seatEl);
+    });
+
+    const mySeat = d && me ? d.seats[me.uid] : null;
+    const phase = d ? d.phase : "waiting";
+    $("#bjt-join-row").hidden = !!mySeat || !me;
+    $("#bjt-bet-row").hidden = !mySeat || phase !== "waiting";
+    if (mySeat && document.activeElement !== $("#bjt-bet")) $("#bjt-bet").value = mySeat.bet || 0;
+    $("#bjt-deal-btn").hidden = !mySeat || phase !== "waiting";
+    const myTurn = !!mySeat && phase === "playing" && d.currentTurnUid === me.uid;
+    $("#bjt-actions").hidden = !myTurn;
+    $("#bjt-double-btn").disabled = !(myTurn && mySeat.hand.length === 2 && me.volts >= mySeat.bet * 2);
+    $("#bjt-newround-btn").hidden = phase !== "settling";
+    $("#bjt-status").textContent = bjtStatusText(d);
   }
 
   async function renderCasinoBoard() {
@@ -4594,6 +5067,7 @@ const TEMPLATE = `
   }
 
   function enterDmView(dm) {
+    teardownBjTable();
     const switching = !inDm() || !currentDm || currentDm.id !== dm.id;
     viewMode = "dm";
     currentDm = dm;
@@ -4649,6 +5123,7 @@ const TEMPLATE = `
   }
 
   function enterDmHome() {
+    teardownBjTable();
     viewMode = "dm";
     currentDm = null;
     if (unsubMessages) unsubMessages();

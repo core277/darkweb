@@ -133,9 +133,22 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
     every number labeled right on the wheel face (as child elements of the spinning wheel, so
     they rotate with it for free). Bet Red/Black/Even/Odd/1–18/19–36 at 2×, or a straight-up
     single number at 36×; 0 loses every outside bet, the standard house rule.
-  - **🃏 Blackjack** — full rules against a dealer who stands on 17: Hit, Stand, or Double Down
-    (first two cards only). Blackjack pays 3:2, a push returns your bet, dealer plays out
+  - **🃏 Blackjack** (solo) — full rules against a dealer who stands on 17: Hit, Stand, or Double
+    Down (first two cards only). Blackjack pays 3:2, a push returns your bet, dealer plays out
     automatically once you stand. Aces count as 1 or 11, whichever keeps the hand ≤21.
+  - **🂡 BJ Table** (multiplayer) — up to 4 people share one dealer hand at the same table in
+    real time. Everyone takes a seat, places their own bet, and acts in turn (Hit/Stand/Double,
+    same rules as solo); once the last player finishes, the dealer plays out once for the whole
+    table and each player settles **their own** Volts independently — nobody's client ever touches
+    anyone else's balance, only their own `users/{uid}` doc via the same `applyCasinoResult()`
+    every other game uses. The shared table itself lives at
+    `servers/{sid}/channels/{cid}/bjTable/current` (cards, turn order, bet *amounts* — never
+    Volts), one doc per casino channel, and needs its own rules match since it's a path nothing
+    else uses (see below). The dealer's auto-play and each player's settlement are both driven
+    reactively by every connected client's listener rather than one "leader" client, using the
+    same idempotent-transaction pattern as the voice presence heartbeat: safe for several people
+    to be watching (and nudging) the same table at once, with a small random stagger so they
+    don't all race to draw the same card in the same instant.
 
   Quick-bet buttons (**1/3**, **1/2**, **All In**) set the bet field to that fraction of your
   current balance on every game. A **Volt Lords** leaderboard tab ranks the top holders
