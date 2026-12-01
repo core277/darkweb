@@ -154,8 +154,17 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
     italic vanity line under your name on the profile card. Curated, not free text, same
     reasoning as badges: nothing for anyone to type that needs moderating.
 
-  The whole catalog lives in `SHOP_CATALOG`/`SHOP_FIELDS` (one generic buy/equip/render path per
-  category) so adding a new category is a small, mechanical addition, not a rewrite.
+  Every item shows a **rarity ribbon** (Common/Rare/Epic/Legendary/Mythic, color-coded by price
+  tier via `rarityFor()`) with a matching glow on the card; equipped items get a checkmark and a
+  blurple outline, owned-but-unequipped ones get an "OWNED" tag. A sticky jump-nav strip at the
+  top of the Shop tab scrolls to any of the six sections. A **🎁 Mystery Crate** (2,500⚡,
+  `MYSTERY_CRATE_PRICE`) grants one random item you don't already own from the *entire* catalog,
+  weighted so cheap/common pulls are far likelier than an expensive one — it doesn't auto-equip,
+  so a surprise pull never silently changes your look.
+
+  The whole catalog lives in `SHOP_CATALOG`/`SHOP_FIELDS`/`SHOP_SECTION_META` (one generic
+  buy/equip/render path per category, template generated from the same keys) so adding a new
+  category is a small, mechanical addition, not a rewrite.
 
   Owned items equip/unequip with a free click; buying auto-equips. Stored as
   `owned`/`equipped` pairs per category (`ownedColors`/`equippedColor`, `ownedBadges`/

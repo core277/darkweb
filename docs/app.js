@@ -749,6 +749,42 @@ const TEMPLATE = `
     highlight: { owned: "ownedHighlights", equip: "equippedHighlight" },
     title: { owned: "ownedTitles", equip: "equippedTitle" },
   };
+  const SHOP_SECTION_META = {
+    color: { icon: "\u{1F3A8}", title: "Name Colours" },
+    badge: { icon: "\u{1F3F7}️", title: "Badges" },
+    banner: { icon: "\u{1F5BC}️", title: "Profile Banners" },
+    frame: { icon: "\u{1F48D}", title: "Avatar Frames" },
+    highlight: { icon: "\u{1F4AC}", title: "Message Highlights" },
+    title: { icon: "\u{1F4DC}", title: "Profile Titles" },
+  };
+  // Price-driven rarity tier, purely a visual/UI thing - every item.mythic flag also forces
+  // the top tier regardless of price, since that's already how the glow/pulse treatment works.
+  const SHOP_RARITIES = [
+    { tier: "mythic", label: "Mythic", color: "#ff3cac", min: 50000 },
+    { tier: "legendary", label: "Legendary", color: "#ffb43c", min: 15000 },
+    { tier: "epic", label: "Epic", color: "#a855f7", min: 5000 },
+    { tier: "rare", label: "Rare", color: "#4f9eff", min: 1000 },
+    { tier: "common", label: "Common", color: "#8b92a0", min: 0 },
+  ];
+  function rarityFor(item) {
+    if (item.mythic) return SHOP_RARITIES[0];
+    return SHOP_RARITIES.find((r) => item.price >= r.min) || SHOP_RARITIES[SHOP_RARITIES.length - 1];
+  }
+  const MYSTERY_CRATE_PRICE = 2500;
+  // Every not-yet-owned item in the shop is eligible, weighted so cheap/common pulls are far
+  // more likely than hitting an expensive one - same spirit as a real loot box, minus the ads.
+  function mysteryCratePool(me) {
+    const pool = [];
+    Object.keys(SHOP_CATALOG).forEach((kind) => {
+      const { owned: ownedField } = SHOP_FIELDS[kind];
+      const ownedIds = (me && me[ownedField]) || [];
+      SHOP_CATALOG[kind].forEach((item) => {
+        if (ownedIds.includes(item.id)) return;
+        pool.push({ kind, item, weight: Math.max(1, 20000 / (item.price + 200)) });
+      });
+    });
+    return pool;
+  }
   // A purchased name color wins over a role color (it's a direct personal purchase) - callers
   // combine this with whatever role color they already looked up: shopColorFor(u) || role?.color
   function shopColorFor(u) {
@@ -2674,6 +2710,35 @@ const TEMPLATE = `
     renderCasinoHome();
   }
 
+  // Builds the whole Shop tab's inner HTML: a jump-nav strip, the Mystery Crate feature box,
+  // then one section per SHOP_CATALOG category - driven entirely by SHOP_SECTION_META so a
+  // future 7th category needs no template changes at all.
+  function shopTabHtml() {
+    const kinds = Object.keys(SHOP_CATALOG);
+    const nav = kinds
+      .map((k) => '<button type="button" class="shop-nav-pill" data-jump="shop-section-' + k + '">' + SHOP_SECTION_META[k].icon + " " + SHOP_SECTION_META[k].title + "</button>")
+      .join("");
+    const sections = kinds
+      .map(
+        (k, i) =>
+          '<div class="shop-section" id="shop-section-' + k + '"><h3' + (i === 0 ? ' class="first"' : "") + ">" +
+          SHOP_SECTION_META[k].icon + " " + SHOP_SECTION_META[k].title + '</h3><div id="shop-' + k + 's" class="shop-grid"></div></div>'
+      )
+      .join("");
+    return (
+      '<div class="shop-nav">' + nav + "</div>" +
+      '<div class="mystery-crate-box">' +
+        '<div class="mystery-crate-icon">\u{1F381}</div>' +
+        '<div class="mystery-crate-text">' +
+          '<div class="mystery-crate-title">Mystery Crate</div>' +
+          '<div class="mystery-crate-sub">A random item from anything you don’t already own — commons are likely, Mythics are a long shot.</div>' +
+        "</div>" +
+        '<button id="mystery-crate-btn" class="btn btn-primary">Open for ' + MYSTERY_CRATE_PRICE.toLocaleString() + " ⚡</button>" +
+      "</div>" +
+      sections
+    );
+  }
+
   function renderCasinoHome() {
     if (inDm() || !currentTextChannel || currentTextChannel.type !== "casino") return;
     const list = $("#message-list");
@@ -2716,14 +2781,7 @@ const TEMPLATE = `
           "</div>" +
           '<button id="wheel-spin-btn" class="btn btn-primary">Spin the wheel</button></div>' +
         "</div>" +
-        '<div id="ctab-shop" class="casino-tab" hidden>' +
-          '<div class="shop-section"><h3 class="first">Name colours</h3><div id="shop-colors" class="shop-grid"></div></div>' +
-          '<div class="shop-section"><h3>Badges</h3><div id="shop-badges" class="shop-grid"></div></div>' +
-          '<div class="shop-section"><h3>Profile banners</h3><div id="shop-banners" class="shop-grid"></div></div>' +
-          '<div class="shop-section"><h3>Avatar frames</h3><div id="shop-frames" class="shop-grid"></div></div>' +
-          '<div class="shop-section"><h3>Message highlights</h3><div id="shop-highlights" class="shop-grid"></div></div>' +
-          '<div class="shop-section"><h3>Profile titles</h3><div id="shop-titles" class="shop-grid"></div></div>' +
-        "</div>" +
+        '<div id="ctab-shop" class="casino-tab shop-tab-layout" hidden>' + shopTabHtml() + "</div>" +
         '<div id="ctab-board" class="casino-tab" hidden><div id="casino-board-list"></div></div>' +
         '<div id="casino-msg" class="form-msg"></div>' +
       "</div>";
@@ -2741,6 +2799,13 @@ const TEMPLATE = `
         input.value = Math.max(10, Math.floor((me.volts || 0) * frac));
       });
     });
+    $$(".shop-nav-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = $("#" + btn.dataset.jump);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+    $("#mystery-crate-btn").addEventListener("click", openMysteryCrate);
   }
 
   async function spinSlots() {
@@ -2920,6 +2985,64 @@ const TEMPLATE = `
     }
   }
 
+  async function openMysteryCrate() {
+    if (!me) return;
+    const btn = $("#mystery-crate-btn");
+    if ((me.volts || 0) < MYSTERY_CRATE_PRICE) {
+      setMsg("#casino-msg", "You don't have enough Volts for a Mystery Crate.", "error");
+      return;
+    }
+    const pool = mysteryCratePool(me);
+    if (!pool.length) {
+      setMsg("#casino-msg", "You already own everything in the shop — nothing left for a crate to give you!", "ok");
+      return;
+    }
+    btn.disabled = true;
+    setMsg("#casino-msg", "");
+    const totalWeight = pool.reduce((s, p) => s + p.weight, 0);
+    let r = Math.random() * totalWeight;
+    let picked = pool[pool.length - 1];
+    for (const p of pool) {
+      if (r < p.weight) {
+        picked = p;
+        break;
+      }
+      r -= p.weight;
+    }
+    const { kind, item } = picked;
+    const { owned: ownedField } = SHOP_FIELDS[kind];
+    const uref = doc(db, "users", me.uid);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(uref);
+        const d = snap.data() || {};
+        const owned = Array.isArray(d[ownedField]) ? d[ownedField] : [];
+        // Someone could've bought the same item in another tab between the pool build and now.
+        if (owned.includes(item.id)) throw new Error("already-owned");
+        const cur = d.volts || 0;
+        if (cur < MYSTERY_CRATE_PRICE) throw new Error("Not enough Volts.");
+        tx.update(uref, { volts: cur - MYSTERY_CRATE_PRICE, [ownedField]: owned.concat([item.id]) });
+      });
+      me.volts -= MYSTERY_CRATE_PRICE;
+      me[ownedField] = (me[ownedField] || []).concat([item.id]);
+      updateCasinoBalance();
+      renderShop();
+      const rarity = rarityFor(item);
+      const itemName = item.name || item.label || item.text;
+      setMsg("#casino-msg", "\u{1F389} Crate opened — you got the " + rarity.label + " " + itemName + "! Equip it below.", "ok");
+      const box = $(".mystery-crate-box");
+      if (box) {
+        box.classList.remove("crate-pop");
+        void box.offsetWidth; // restart the animation if it's already mid-play
+        box.classList.add("crate-pop");
+      }
+    } catch (e) {
+      setMsg("#casino-msg", e.message === "already-owned" ? "Lucky timing — you just unlocked that one. Try again!" : "Couldn't open crate: " + e.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // Builds the preview swatch for one catalog entry: a flat color, the animated rainbow
   // swatch, a badge emoji, or a banner gradient strip - whichever the item actually is.
   function shopPreviewEl(kind, item) {
@@ -2957,8 +3080,28 @@ const TEMPLATE = `
     SHOP_CATALOG[kind].forEach((item) => {
       const owned = (me[ownedField] || []).includes(item.id);
       const equipped = me[equipField] === item.id;
+      const rarity = rarityFor(item);
       const card = document.createElement("div");
-      card.className = "shop-item" + (equipped ? " equipped" : "") + (item.mythic ? " mythic" : "");
+      card.className = "shop-item rarity-" + rarity.tier + (equipped ? " equipped" : "") + (item.mythic ? " mythic" : "");
+      card.style.setProperty("--rarity-color", rarity.color);
+
+      const ribbon = document.createElement("span");
+      ribbon.className = "shop-rarity-ribbon";
+      ribbon.textContent = rarity.label;
+      card.appendChild(ribbon);
+
+      if (equipped) {
+        const check = document.createElement("span");
+        check.className = "shop-equipped-check";
+        check.textContent = "✓";
+        card.appendChild(check);
+      } else if (owned) {
+        const tag = document.createElement("span");
+        tag.className = "shop-owned-tag";
+        tag.textContent = "OWNED";
+        card.appendChild(tag);
+      }
+
       card.appendChild(shopPreviewEl(kind, item));
       const nameEl = document.createElement("span");
       nameEl.className = "shop-item-name";
