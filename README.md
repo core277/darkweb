@@ -129,9 +129,10 @@ name, and you get a `#general` text channel and a `voice` channel automatically.
   it's per-user, not per-server), then bet them on four games:
   - **🎰 Slots** — 3 spinning reels, up to 20× on a jackpot.
   - **🎡 Wheel** — a custom weighted wheel from 0× busts to a 5× jackpot.
-  - **🎯 Roulette** — a genuine 37-pocket European wheel (single zero), uniform odds per pocket.
-    Bet Red/Black/Even/Odd/1–18/19–36 at 2×, or a straight-up single number at 36×; 0 loses every
-    outside bet, the standard house rule.
+  - **🎯 Roulette** — a genuine 37-pocket European wheel (single zero), uniform odds per pocket,
+    every number labeled right on the wheel face (as child elements of the spinning wheel, so
+    they rotate with it for free). Bet Red/Black/Even/Odd/1–18/19–36 at 2×, or a straight-up
+    single number at 36×; 0 loses every outside bet, the standard house rule.
   - **🃏 Blackjack** — full rules against a dealer who stands on 17: Hit, Stand, or Double Down
     (first two cards only). Blackjack pays 3:2, a push returns your bet, dealer plays out
     automatically once you stand. Aces count as 1 or 11, whichever keeps the hand ≤21.

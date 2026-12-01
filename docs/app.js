@@ -3033,6 +3033,19 @@ const TEMPLATE = `
       return hex + " " + (i / n) * 360 + "deg " + ((i + 1) / n) * 360 + "deg";
     });
     wheel.style.background = "conic-gradient(" + stops.join(", ") + ")";
+    // Number labels are DOM children of the wheel itself (not a sibling overlay), so they spin
+    // along with it for free when spinRoulette() rotates this same element - no separate
+    // per-spin bookkeeping needed to keep them lined up with their segment.
+    wheel.innerHTML = "";
+    const radius = 92; // px from center; wheel is 220px across
+    ROULETTE_WHEEL_ORDER.forEach((num, i) => {
+      const mid = ((i + 0.5) / n) * 360;
+      const label = document.createElement("span");
+      label.className = "roulette-number-label";
+      label.textContent = num;
+      label.style.transform = "translate(-50%, -50%) rotate(" + mid + "deg) translateY(-" + radius + "px) rotate(" + -mid + "deg)";
+      wheel.appendChild(label);
+    });
   }
   // 0 loses every outside bet (red/black/even/odd/low/high) - standard house rule.
   function rouletteBetWins(betType, number, chosenNumber) {

@@ -1071,8 +1071,12 @@ svg { width: 20px; height: 20px; display: block; }
 .casino-paytable { font-size: 11px; color: var(--muted); text-align: center; max-width: 420px; }
 .wheel-wrap { position: relative; width: 220px; height: 220px; }
 .wheel {
-  width: 220px; height: 220px; border-radius: 50%; border: 4px solid var(--divider);
+  position: relative; width: 220px; height: 220px; border-radius: 50%; border: 4px solid var(--divider);
   box-shadow: 0 4px 18px rgba(0,0,0,0.4);
+}
+.roulette-number-label {
+  position: absolute; top: 50%; left: 50%; font-size: 11px; font-weight: 700; color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9); pointer-events: none;
 }
 .wheel-pointer { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 22px; color: var(--text-strong); z-index: 1; }
 .wheel-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; max-width: 420px; }
